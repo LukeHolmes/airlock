@@ -304,6 +304,11 @@ RUN pip3 install --no-cache-dir --break-system-packages \
     'oletools==0.60.2' \
     'img2pdf==0.5.1'
 
+# perl-image-exiftool installs the CLI under vendor_perl (not on default PATH).
+RUN test -x /usr/bin/vendor_perl/exiftool \
+    && ln -sf /usr/bin/vendor_perl/exiftool /usr/local/bin/exiftool \
+    && /usr/local/bin/exiftool -ver >/dev/null
+
 COPY triage/yara /usr/local/share/airlock/triage/yara
 COPY triage/airlock-pdf-probe.py /usr/local/bin/airlock-pdf-probe.py
 COPY triage/airlock-office-probe.py /usr/local/bin/airlock-office-probe.py

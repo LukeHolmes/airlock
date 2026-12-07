@@ -33,11 +33,23 @@ fi
 progress "hashing"
 
 exif_path="$WORKDIR/exif.json"
-if command -v exiftool >/dev/null 2>&1; then
+exif_status_path="$WORKDIR/exif.status"
+EXIFTOOL_BIN="${AIRLOCK_EXIFTOOL:-/usr/local/bin/exiftool}"
+if [ ! -x "$EXIFTOOL_BIN" ] && [ -x /usr/bin/vendor_perl/exiftool ]; then
+  EXIFTOOL_BIN=/usr/bin/vendor_perl/exiftool
+fi
+: >"$exif_status_path"
+if [ -x "$EXIFTOOL_BIN" ]; then
   progress "exiftool"
-  exiftool -j -charset utf8 "$TARGET" >"$exif_path" 2>/dev/null || echo 'null' >"$exif_path"
+  if "$EXIFTOOL_BIN" -j -charset utf8 "$TARGET" >"$exif_path" 2>"$WORKDIR/exif.stderr"; then
+    printf 'ok\n' >"$exif_status_path"
+  else
+    echo 'null' >"$exif_path"
+    printf 'exiftool_failed\n' >"$exif_status_path"
+  fi
 else
   echo 'null' >"$exif_path"
+  printf 'exiftool_unavailable\n' >"$exif_status_path"
 fi
 
 yara_path="$WORKDIR/yara.json"
@@ -85,7 +97,7 @@ else
 fi
 
 export TARGET file_name file_size sha256 detected_mime declared_ext
-export exif_path yara_path pdf_path office_path xray_path REPORT
+export exif_path exif_status_path yara_path pdf_path office_path xray_path REPORT
 python3 <<'PY'
 import json
 import os
@@ -110,6 +122,14 @@ out = {
     "yara": load(os.environ["yara_path"]) or [],
     "errors": [],
 }
+exif_status = ""
+if os.path.isfile(os.environ["exif_status_path"]):
+    with open(os.environ["exif_status_path"], encoding="utf-8") as status_fh:
+        exif_status = status_fh.read().strip()
+if exif_status == "exiftool_unavailable":
+    out["errors"].append("exiftool unavailable")
+elif exif_status == "exiftool_failed":
+    out["errors"].append("exiftool execution failed")
 pdf = load(os.environ["pdf_path"])
 if pdf:
     out["pdf"] = pdf
@@ -123,12 +143,13 @@ if xray:
 import hashlib
 import shutil
 
-def tool_ver(cmd):
+def tool_ver(name, cmd):
     if not shutil.which(cmd):
         return None
+    args = [cmd, "-ver"] if name == "exiftool" else [cmd, "--version"]
     try:
         proc = subprocess.run(
-            [cmd, "--version"],
+            args,
             capture_output=True,
             text=True,
             timeout=10,
@@ -151,7 +172,7 @@ for name, cmd in [
     ("olevba", "olevba"),
     ("zbarimg", "zbarimg"),
 ]:
-    ver = tool_ver(cmd)
+    ver = tool_ver(name, cmd)
     if ver:
         toolchain["tools"][name] = ver
 out["toolchain"] = toolchain
