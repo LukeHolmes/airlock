@@ -162,7 +162,7 @@ export default function AirlockApp() {
 
       if (!readyForSession || firstRun.visible) {
         if (!activeReadiness.docker.available) {
-          setError('Start Docker Desktop, then click Retry on the setup screen.');
+          setError('Start your container engine, then click Retry on the setup screen.');
           return;
         }
         pendingSessionInput.current = input;
