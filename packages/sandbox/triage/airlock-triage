@@ -35,7 +35,9 @@ progress "hashing"
 exif_path="$WORKDIR/exif.json"
 exif_status_path="$WORKDIR/exif.status"
 EXIFTOOL_BIN="${AIRLOCK_EXIFTOOL:-/usr/local/bin/exiftool}"
-if [ ! -x "$EXIFTOOL_BIN" ] && [ -x /usr/bin/vendor_perl/exiftool ]; then
+if [ ! -x "$EXIFTOOL_BIN" ] && [ -x /usr/bin/exiftool ]; then
+  EXIFTOOL_BIN=/usr/bin/exiftool
+elif [ ! -x "$EXIFTOOL_BIN" ] && [ -x /usr/bin/vendor_perl/exiftool ]; then
   EXIFTOOL_BIN=/usr/bin/vendor_perl/exiftool
 fi
 : >"$exif_status_path"
