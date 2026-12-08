@@ -367,7 +367,7 @@ function registerIpcHandlers(): void {
         logSessionEvent('session:error', error, { reason: 'sandbox_image_missing' });
         emitSessionError(
           error,
-          'Sandbox is not set up. Open the setup window and click Set up sandbox.',
+          'Sandbox is not set up. Wait for first-run setup to finish or click Retry in the setup window.',
         );
         return error;
       }

@@ -8,14 +8,14 @@ This guide walks you through installation and your first session.
 
 ## What you need
 
-1. **Docker Desktop** (or Docker Engine on Linux) — Airlock uses Docker to run isolated workspaces.
+1. **A container engine** — Docker Desktop, Docker Engine (Linux), Podman, OrbStack, or Colima with the Docker-compatible API running.
 2. **Airlock** — download the installer for your system from the [releases page](https://github.com/LukeHolmes/airlock/releases).
 
 ---
 
 ## Step 1 — Install Docker
 
-Airlock requires Docker to be installed and running before you can open a workspace.
+Airlock needs a supported container engine installed and running before you can open a workspace.
 
 ### macOS
 
@@ -67,10 +67,10 @@ If Docker is fine but the sandbox is not set up yet, Airlock prompts you for a *
 
 The sandbox is a sealed environment where files and URLs are opened. It is delivered as a Docker image (~1–2 GB download on first setup).
 
-1. When prompted, click **Set up sandbox**.
-2. Airlock downloads the image from the internet (or builds it from files bundled with the app if you are offline).
-3. Setup usually takes a few minutes depending on your connection. Keep Docker running and leave Airlock open.
-4. When setup completes, the banner disappears and the drop zone becomes active.
+1. On first launch, Airlock shows **Preparing your sandbox** and starts setup automatically (pull from the registry, or a local build from bundled files if pull fails).
+2. Setup usually takes a few minutes depending on your connection. Keep your container engine running and leave Airlock open.
+3. If setup fails, read the log in the setup window and click **Retry**.
+4. When setup completes, the overlay closes and the drop zone becomes active.
 
 You only need to do this once per machine (unless you remove the image or reinstall Docker).
 

@@ -72,8 +72,8 @@ RUN apk add --no-cache \
 # ------------------------------------------------------------------------------
 FROM base AS kasmvnc
 
-# BuildKit sets TARGETARCH per platform; do not default to amd64 (breaks arm64/qemu builds).
-ARG TARGETARCH
+# BuildKit/buildx sets TARGETARCH per platform; default amd64 for plain `docker build` without build-args.
+ARG TARGETARCH=amd64
 
 # KasmVNC version configuration
 ENV KASMVNC_VER="1.4.1"
@@ -287,7 +287,7 @@ USER root
 RUN echo "https://dl-cdn.alpinelinux.org/alpine/v3.21/community" >> /etc/apk/repositories
 
 RUN apk add --no-cache \
-    perl-image-exiftool \
+    exiftool \
     yara \
     zbar \
     imagemagick \
@@ -303,6 +303,11 @@ RUN apk add --no-cache \
 RUN pip3 install --no-cache-dir --break-system-packages \
     'oletools==0.60.2' \
     'img2pdf==0.5.1'
+
+# Alpine exiftool package installs /usr/bin/exiftool; triage expects /usr/local/bin/exiftool.
+RUN test -x /usr/bin/exiftool \
+    && ln -sf /usr/bin/exiftool /usr/local/bin/exiftool \
+    && /usr/local/bin/exiftool -ver >/dev/null
 
 COPY triage/yara /usr/local/share/airlock/triage/yara
 COPY triage/airlock-pdf-probe.py /usr/local/bin/airlock-pdf-probe.py
