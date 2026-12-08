@@ -73,11 +73,9 @@ else
   exit 1
 fi
 
-if docker exec "$CONTAINER" ping -c 1 -W 1 8.8.8.8 >/dev/null 2>&1; then
-  echo "[smoke] WARN: container has external network access (egress policy is v0.2.0)"
-else
-  echo "[smoke] Network isolation OK"
-fi
+echo "[smoke] Fail-closed network isolation (none + internal)..."
+chmod +x "$ROOT/scripts/sandbox-network-isolation.sh"
+"$ROOT/scripts/sandbox-network-isolation.sh" "$IMAGE"
 
 XVNC_COUNT=$(docker logs "$CONTAINER" 2>&1 | grep -c "Starting Xvnc" || true)
 if [[ "$XVNC_COUNT" -gt 1 ]]; then
