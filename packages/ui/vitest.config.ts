@@ -4,8 +4,23 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   test: {
-    environment: 'jsdom',
-    include: ['src/renderer/**/*.test.tsx', 'src/main/**/*.test.ts'],
-    environmentMatchGlobs: [['src/main/**', 'node']],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'renderer',
+          environment: 'jsdom',
+          include: ['src/renderer/**/*.test.tsx'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'main',
+          environment: 'node',
+          include: ['src/main/**/*.test.ts'],
+        },
+      },
+    ],
   },
 });
