@@ -14,6 +14,14 @@ if [ ! -f "$MANIFEST" ]; then
   exit 1
 fi
 
+echo "Checking exiftool in sandbox image"
+docker run --rm \
+  --network none \
+  --cap-drop ALL \
+  --entrypoint /usr/local/bin/exiftool \
+  "$IMAGE" \
+  -ver
+
 run_triage() {
   local name="$1"
   local host_path="$2"
