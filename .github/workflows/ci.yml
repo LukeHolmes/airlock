@@ -101,7 +101,7 @@ jobs:
           docker network inspect airlock-ci-test >/dev/null 2>&1 || \
             docker network create airlock-ci-test
 
-          # Run container on internal network (matches ContainerManager VNC sessions)
+          # Bridge network for published VNC port (matches ContainerManager VNC sessions).
           docker run -d --name airlock-test \
             --network airlock-ci-test \
             --cap-drop ALL \
@@ -136,13 +136,8 @@ jobs:
           HEALTH_STATUS=$(docker inspect --format='{{.State.Health.Status}}' airlock-test 2>/dev/null || echo "N/A")
           echo "Health status: $HEALTH_STATUS"
 
-          if docker exec airlock-test ping -c 1 8.8.8.8 2>/dev/null; then
-            echo "⚠ Warning: Network may not be fully isolated"
-          else
-            echo "✓ Network isolation confirmed"
-          fi
-
-          chmod +x scripts/sandbox-triage-ci.sh
+          chmod +x scripts/sandbox-network-isolation.sh scripts/sandbox-triage-ci.sh
+          scripts/sandbox-network-isolation.sh airlock/sandbox:test
           scripts/sandbox-triage-ci.sh airlock/sandbox:test
 
           echo "Cleaning up test container..."
