@@ -73,7 +73,7 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const VERSION = '0.4.1';
+const VERSION = '0.5.0';
 
 function getEngineClient() {
   return docker.getSharedDockerClient();

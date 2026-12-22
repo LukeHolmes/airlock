@@ -8,7 +8,7 @@ Drop a file in. It opens in an isolated container. The container dies when you'r
 
 Design inspired by OpenClaw (Electron shell patterns; no OpenClaw source remains in this repository).
 
-**Current version:** `0.4.1`
+**Current version:** `0.5.0`
 
 ---
 

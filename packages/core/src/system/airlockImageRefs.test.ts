@@ -5,7 +5,7 @@ import { isRemovableAirlockSandboxImageRef } from './airlockImageRefs.js';
 
 test('isRemovableAirlockSandboxImageRef allows only Airlock sandbox repos', () => {
   assert.equal(isRemovableAirlockSandboxImageRef('airlock/sandbox:latest'), true);
-  assert.equal(isRemovableAirlockSandboxImageRef('ghcr.io/lukeholmes/airlock-sandbox:0.4.1'), true);
+  assert.equal(isRemovableAirlockSandboxImageRef('ghcr.io/lukeholmes/airlock-sandbox:0.5.0'), true);
   assert.equal(
     isRemovableAirlockSandboxImageRef('ghcr.io/lukeholmes/airlock-sandbox@sha256:abc'),
     true,
