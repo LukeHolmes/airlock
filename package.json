@@ -1,10 +1,10 @@
 {
   "name": "airlock",
   "private": true,
-  "version": "0.4.1",
+  "version": "0.5.0",
   "license": "Apache-2.0",
   "engines": {
-    "node": ">=20",
+    "node": ">=24",
     "pnpm": ">=9"
   },
   "scripts": {
@@ -17,7 +17,7 @@
     "core:smoke": "pnpm --filter @airlock/core build && node --import ./scripts/register-core.mjs scripts/core-smoke.mjs",
     "airlock:test": "pnpm --filter @airlock/core build && pnpm --filter @airlock/test-harness build && pnpm --filter @airlock/test-harness smoke",
     "pretest:smoke": "pnpm build && pnpm sandbox:build",
-    "typecheck": "pnpm --filter @airlock/core typecheck && pnpm --filter @airlock/ui typecheck",
+    "typecheck": "pnpm --filter @airlock/core build && pnpm --filter @airlock/core typecheck && pnpm --filter @airlock/ui typecheck",
     "test": "pnpm --filter @airlock/core test",
     "lint": "eslint packages/core/src packages/ui/src --ext .ts,.tsx",
     "lint:fix": "eslint packages/*/src --ext .ts,.tsx --fix",
@@ -129,7 +129,7 @@
     }
   },
   "devDependencies": {
-    "@types/node": "^20.0.0",
+    "@types/node": "^24.0.0",
     "@typescript-eslint/eslint-plugin": "^7.0.0",
     "@typescript-eslint/parser": "^7.0.0",
     "electron": "^42.5.0",
