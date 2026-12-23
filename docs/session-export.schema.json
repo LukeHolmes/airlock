@@ -2,14 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://airlock.local/schemas/session-export.schema.json",
   "title": "Airlock session export",
-  "description": "Opt-in JSON export written when the user chooses Export session. Contains in-memory session metadata, captured log artefacts (no raw dropped file bytes), and the deterministic analysis summary.",
+  "description": "Opt-in JSON export written when the user chooses Export session JSON. Contains in-memory session metadata, captured log artefacts (no raw dropped file bytes), lightweight analysis with timestamps, and static triage results when available.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "exportedAt", "appVersion", "session", "artefacts", "analysis"],
+  "required": ["schemaVersion", "exportedAt", "appVersion", "session", "artefacts", "analysis", "triage"],
   "properties": {
     "schemaVersion": {
       "type": "integer",
-      "const": 1,
+      "const": 3,
       "description": "Increment when breaking export shape changes are introduced."
     },
     "exportedAt": {
@@ -99,13 +99,40 @@
     "analysis": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["summary", "riskLevel", "observations", "signals", "recommendation"],
+      "required": [
+        "analyzedAt",
+        "summary",
+        "riskLevel",
+        "observations",
+        "signals",
+        "recommendation"
+      ],
       "properties": {
+        "analyzedAt": { "type": "string", "format": "date-time" },
         "summary": { "type": "string" },
         "riskLevel": { "type": "string", "enum": ["low", "medium", "high"] },
         "observations": { "type": "array", "items": { "type": "string" } },
         "signals": { "type": "array", "items": { "type": "string" } },
         "recommendation": { "type": "string" }
+      }
+    },
+    "triage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["unavailable", "pending", "running", "complete", "failed"]
+        },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "failedAt": { "type": "string", "format": "date-time" },
+        "error": { "type": "string" },
+        "report": {
+          "type": "object",
+          "description": "Normalised static triage report (schema v2) when status is complete."
+        }
       }
     }
   }

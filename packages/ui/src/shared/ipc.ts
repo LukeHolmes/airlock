@@ -11,6 +11,7 @@ export const IPC_CHANNELS = {
   SESSION_DESTROY: 'airlock:session:destroy',
   SESSION_ANALYZE: 'airlock:session:analyze',
   SESSION_EXPORT: 'airlock:session:export',
+  SESSION_JSON_EXPORT: 'airlock:session:export-json',
   SESSION_FLATTENED_PDF_EXPORT: 'airlock:session:export-flattened-pdf',
   SESSION_PLAIN_TEXT_EXPORT: 'airlock:session:export-plain-text',
   SESSION_GET_TRIAGE: 'airlock:session:get-triage',
@@ -81,8 +82,9 @@ export type TriageSessionState =
   | {
       status: 'complete';
       report: import('@airlock/core/browser').StaticTriageReport;
+      startedAt?: number;
     }
-  | { status: 'failed'; error: string };
+  | { status: 'failed'; error: string; failedAt: number };
 
 export type SessionTriageSnapshot = {
   sessionId: string;
@@ -102,6 +104,11 @@ export type SessionAnalysisResult = {
 
 export type SessionExportResult =
   | { ok: true; filePath: string; pdfPath: string }
+  | { ok: false; canceled: true }
+  | { ok: false; canceled: false; error: string };
+
+export type SessionJsonExportResult =
+  | { ok: true; filePath: string }
   | { ok: false; canceled: true }
   | { ok: false; canceled: false; error: string };
 
@@ -249,6 +256,7 @@ export interface AirlockIpcApi {
   destroySession(session: AirlockSession): Promise<AirlockSession>;
   analyzeSession(sessionId: string): Promise<SessionAnalysisResult>;
   exportSession(sessionId: string): Promise<SessionExportResult>;
+  exportSessionJson(sessionId: string): Promise<SessionJsonExportResult>;
   exportFlattenedPdf(session: AirlockSession): Promise<FlattenedPdfExportResult>;
   exportPlainText(session: AirlockSession): Promise<PlainTextExportResult>;
   pullGuestClipboardText(containerId: string): Promise<ClipboardPullGuestResult>;

@@ -16,6 +16,7 @@ import {
   type SandboxSetupProgress,
   type SessionAnalysisResult,
   type SessionExportResult,
+  type SessionJsonExportResult,
   type FlattenedPdfExportResult,
   type PlainTextExportResult,
   type ClipboardPullGuestResult,
@@ -45,6 +46,10 @@ async function analyzeSession(sessionId: string): Promise<SessionAnalysisResult>
 
 async function exportSession(sessionId: string): Promise<SessionExportResult> {
   return ipcRenderer.invoke(IPC_CHANNELS.SESSION_EXPORT, sessionId);
+}
+
+async function exportSessionJson(sessionId: string): Promise<SessionJsonExportResult> {
+  return ipcRenderer.invoke(IPC_CHANNELS.SESSION_JSON_EXPORT, sessionId);
 }
 
 async function exportFlattenedPdf(session: AirlockSession): Promise<FlattenedPdfExportResult> {
@@ -170,6 +175,7 @@ const airlockApi: AirlockIpcApi = {
   destroySession,
   analyzeSession,
   exportSession,
+  exportSessionJson,
   exportFlattenedPdf,
   exportPlainText,
   pullGuestClipboardText,
