@@ -1,6 +1,9 @@
 {
   "name": "@airlock/sandbox",
-  "version": "0.4.1",
+  "version": "0.5.0",
+  "engines": {
+    "node": ">=24"
+  },
   "private": true,
   "license": "Apache-2.0",
   "description": "Airlock sandbox container - KasmVNC + Alpine Linux for isolated desktop streaming",

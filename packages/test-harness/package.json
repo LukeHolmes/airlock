@@ -2,6 +2,9 @@
   "name": "@airlock/test-harness",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=24"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
@@ -14,7 +17,7 @@
   },
   "devDependencies": {
     "@types/dockerode": "^3.3.29",
-    "@types/node": "^20.0.0",
+    "@types/node": "^24.0.0",
     "typescript": "^5.5.0"
   }
 }

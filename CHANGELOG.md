@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 (unreleased)
+
+- **Node 24** — `engines.node >=24`, CI/workflows on Node 24, `@types/node` 24.
+- **Version metadata** — package and UI version **0.5.0** (AppImage `Airlock-0.5.0.AppImage`).
+- Draft notes: `docs/RELEASE_NOTES_v0.5.0.md`.
+
 ## 0.4.1
 
 - Managed-container lifecycle (#36): owner-PID labels, stale recovery on startup, shutdown on quit/crash; harness destroy orphan retry.
