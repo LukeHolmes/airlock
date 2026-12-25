@@ -3,8 +3,8 @@ import type { StaticTriageReport } from './types.js';
 export type TriageSessionState =
   | { status: 'pending' }
   | { status: 'running'; startedAt: number }
-  | { status: 'complete'; report: StaticTriageReport }
-  | { status: 'failed'; error: string };
+  | { status: 'complete'; report: StaticTriageReport; startedAt?: number }
+  | { status: 'failed'; error: string; failedAt: number };
 
 const triageBySession = new Map<string, TriageSessionState>();
 
@@ -17,11 +17,17 @@ export function markTriageRunning(sessionId: string): void {
 }
 
 export function setTriageComplete(sessionId: string, report: StaticTriageReport): void {
-  triageBySession.set(sessionId, { status: 'complete', report });
+  const previous = triageBySession.get(sessionId);
+  const startedAt = previous?.status === 'running' ? previous.startedAt : undefined;
+  triageBySession.set(sessionId, {
+    status: 'complete',
+    report,
+    ...(startedAt !== undefined ? { startedAt } : {}),
+  });
 }
 
 export function setTriageFailed(sessionId: string, error: string): void {
-  triageBySession.set(sessionId, { status: 'failed', error });
+  triageBySession.set(sessionId, { status: 'failed', error, failedAt: Date.now() });
 }
 
 export function getTriageSessionState(sessionId: string): TriageSessionState | undefined {

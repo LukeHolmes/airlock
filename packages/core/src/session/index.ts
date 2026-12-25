@@ -13,11 +13,15 @@ export {
   serializeSessionExport,
   formatSessionExportJson,
   extractContainerIdFromLogs,
+  buildSessionExportTriageBlock,
   type SessionExportDocument,
   type SessionExportSerializerInput,
   type SessionExportFileFingerprint,
+  type SessionExportAnalysisBlock,
+  type SessionExportTriageBlock,
 } from './sessionExport.js';
 export { prepareSessionExport, type PreparedSessionExport } from './prepareSessionExport.js';
+export { SessionExportError } from './sessionExportError.js';
 export {
   prepareInspectionReceipt,
   type PreparedInspectionReceipt,

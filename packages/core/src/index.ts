@@ -19,6 +19,8 @@ export {
   serializeSessionExport,
   formatSessionExportJson,
   SESSION_EXPORT_SCHEMA_VERSION,
+  SessionExportError,
+  buildSessionExportTriageBlock,
 } from './session/index.js';
 
 export {

@@ -17,6 +17,7 @@ import type { TriageSessionState } from '@airlock/core/browser';
 import ReceiptToolbar from './ReceiptToolbar';
 import RemoveAirlockDataSettings from './RemoveAirlockDataSettings';
 import ReceiptExportPanel from './receiptExportPanel';
+import SessionJsonExportPanel from './SessionJsonExportPanel';
 import ClipboardSanitiseDrawer from './ClipboardSanitiseDrawer';
 import FlattenedPdfExportPanel from './FlattenedPdfExportPanel';
 import PlainTextExportPanel from './PlainTextExportPanel';
@@ -62,8 +63,10 @@ export default function AirlockApp() {
   const [urlInput, setUrlInput] = useState('');
   const [analysisResult, setAnalysisResult] = useState<SessionAnalysisResult | null>(null);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
+  const [jsonExportMessage, setJsonExportMessage] = useState<string | null>(null);
   const [receiptVerifyMessage, setReceiptVerifyMessage] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  const [isJsonExporting, setIsJsonExporting] = useState(false);
   const [readiness, setReadiness] = useState<AirlockReadiness | null>(null);
   const [triageState, setTriageState] = useState<TriageSessionState>({ status: 'pending' });
   const [activeFilePath, setActiveFilePath] = useState<string | null>(null);
@@ -401,6 +404,7 @@ export default function AirlockApp() {
 
     try {
       setExportMessage(null);
+      setJsonExportMessage(null);
       const result = await ipc.analyzeSession(session.sessionId);
       setAnalysisResult(result);
     } catch (err: unknown) {
@@ -427,6 +431,27 @@ export default function AirlockApp() {
       setError(message);
     } finally {
       setIsExporting(false);
+    }
+  }, [analysisResult]);
+
+  const handleExportSessionJson = useCallback(async () => {
+    if (!analysisResult || !ipc) return;
+
+    setIsJsonExporting(true);
+    setJsonExportMessage(null);
+
+    try {
+      const result = await ipc.exportSessionJson(analysisResult.sessionId);
+      if (result.ok) {
+        setJsonExportMessage(`Session JSON saved to ${result.filePath}`);
+      } else if (!result.canceled) {
+        setError(result.error);
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      setError(message);
+    } finally {
+      setIsJsonExporting(false);
     }
   }, [analysisResult]);
 
@@ -595,6 +620,12 @@ export default function AirlockApp() {
               {analysisResult.analysis.recommendation}
             </p>
 
+            <SessionJsonExportPanel
+              isExporting={isJsonExporting}
+              exportMessage={jsonExportMessage}
+              onExport={() => void handleExportSessionJson()}
+            />
+
             <ReceiptExportPanel
               isExporting={isExporting}
               exportMessage={exportMessage}
@@ -607,6 +638,7 @@ export default function AirlockApp() {
                 onClick={() => {
                   setAnalysisResult(null);
                   setExportMessage(null);
+                  setJsonExportMessage(null);
                 }}
                 className="px-3 py-1.5 bg-[#23272F] rounded-[4px] text-[12px] font-mono text-[#ECEFF3]"
               >

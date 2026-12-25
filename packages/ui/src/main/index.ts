@@ -22,6 +22,7 @@ import {
   analyzeSession,
   getSessionTriage,
   prepareInspectionReceipt,
+  prepareSessionExport,
   renderInspectionReceiptPdf,
   verifyReceiptJson,
   exportPublicKeyDocument,
@@ -56,6 +57,7 @@ import {
   type SessionAnalysisResult,
   type SessionTriageSnapshot,
   type SessionExportResult,
+  type SessionJsonExportResult,
   type FlattenedPdfExportResult,
   type PlainTextExportResult,
   type ClipboardPullGuestResult,
@@ -420,6 +422,36 @@ function registerIpcHandlers(): void {
     IPC_CHANNELS.SESSION_GET_TRIAGE,
     async (_event, sessionId: string): Promise<SessionTriageSnapshot> => {
       return getSessionTriage(sessionId);
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.SESSION_JSON_EXPORT,
+    async (event, sessionId: string): Promise<SessionJsonExportResult> => {
+      console.log(`[ipc] exportSessionJson ${sessionId.slice(0, 12)}`);
+      try {
+        const prepared = await prepareSessionExport(sessionId, VERSION);
+        const parent = BrowserWindow.fromWebContents(event.sender);
+        const saveOptions = {
+          title: 'Export session analysis (JSON)',
+          defaultPath: prepared.suggestedFileName,
+          filters: [{ name: 'Airlock session (JSON)', extensions: ['json'] as string[] }],
+        };
+        const { canceled, filePath } = parent
+          ? await dialog.showSaveDialog(parent, saveOptions)
+          : await dialog.showSaveDialog(saveOptions);
+
+        if (canceled || !filePath) {
+          return { ok: false, canceled: true };
+        }
+
+        await writeFile(filePath, prepared.json, 'utf8');
+        return { ok: true, filePath };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error(`[ipc] exportSessionJson failed: ${message}`);
+        return { ok: false, canceled: false, error: message };
+      }
     },
   );
 
