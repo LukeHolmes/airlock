@@ -14,6 +14,9 @@ if [ ! -f "$MANIFEST" ]; then
   exit 1
 fi
 
+chmod +x "$(dirname "$0")/sandbox-network-isolation.sh"
+"$(dirname "$0")/sandbox-network-isolation.sh" "$IMAGE"
+
 echo "Checking exiftool in sandbox image"
 docker run --rm \
   --network none \
