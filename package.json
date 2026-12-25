@@ -24,7 +24,7 @@
     "format": "prettier --write 'packages/core/src/**/*.ts' 'packages/ui/src/**/*.{ts,tsx}' --ignore-path .prettierignore",
     "format:check": "prettier --check 'packages/core/src/**/*.ts' 'packages/ui/src/**/*.{ts,tsx}' --ignore-path .prettierignore",
     "ci:lint": "node scripts/check-renderer-core-imports.mjs && node scripts/check-openclaw-leftovers.mjs && pnpm lint && pnpm format:check",
-    "ci:docker": "docker build -t airlock/sandbox:test ./packages/sandbox",
+    "ci:docker": "DOCKER_BUILDKIT=1 docker buildx build --load --build-arg TARGETARCH=${TARGETARCH:-amd64} -t airlock/sandbox:test ./packages/sandbox",
     "verify-receipt": "pnpm --filter @airlock/core build && node scripts/verify-receipt.mjs"
   },
   "build": {
@@ -117,7 +117,9 @@
     ],
     "win": {
       "target": "nsis",
-      "icon": "packages/ui/build/icons/icon.ico",
+      "icon": "packages/ui/build/icons/icon.ico"
+    },
+    "nsis": {
       "include": "packages/ui/build/installer.nsh"
     },
     "linux": {

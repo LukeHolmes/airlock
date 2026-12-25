@@ -15,7 +15,7 @@ Airlock is a **pnpm monorepo** (Electron + React UI, Node/dockerode orchestrator
 | **Docker daemon** | Required for `@airlock/core` and sandbox builds. Cloud VMs need Docker installed with `fuse-overlayfs` storage driver and `dockerd` running (see VM bootstrap below). Ensure the agent user can access `/var/run/docker.sock`. |
 | **Vite dev server** (`@airlock/ui`, port **5173**) | Serves the React renderer. `pnpm --filter @airlock/ui dev` currently fails because `vite.config.ts` uses `require('tailwindcss')`, which Vite 8 cannot resolve when bundling the config. Workaround: run Vite with a minimal ESM config that omits PostCSS (UI loads; Tailwind classes may be missing). |
 | **Electron** (`@airlock/ui start`) | Needs a display (`DISPLAY` or `xvfb-run`). Point at Vite with `VITE_DEV_SERVER_URL=http://localhost:5173`. Prebuilt `dist/main` and `dist/preload` exist; a full `pnpm --filter @airlock/ui build` fails today due to `rootDir` / shared IPC types in `tsconfig.main.json`. |
-| **Sandbox image** (`airlock/sandbox:latest`) | Built via `pnpm ci:docker` or `pnpm --filter @airlock/sandbox build`. **Currently fails** on Alpine 3.21: packages `obconf`, `lxappearance`, and `notification-daemon` are missing from the index. |
+| **Sandbox image** (`airlock/sandbox:latest`) | Built via `pnpm sandbox:build` or `pnpm ci:docker` (both use Docker BuildKit/buildx). Requires `docker-buildx` on Linux cloud VMs. |
 
 ### VM Docker bootstrap (one-time per pod)
 
