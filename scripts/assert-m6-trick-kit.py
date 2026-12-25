@@ -16,15 +16,20 @@ def load_json(path: Path) -> dict:
         return json.load(fh)
 
 
-def exif_count(doc: dict) -> int:
+def exif_record(doc: dict) -> dict | None:
     exif = doc.get("exiftool")
     if not exif:
-        return 0
+        return None
     if isinstance(exif, list) and exif and isinstance(exif[0], dict):
-        return len(exif[0])
+        return exif[0]
     if isinstance(exif, dict):
-        return len(exif)
-    return 0
+        return exif
+    return None
+
+
+def exif_count(doc: dict) -> int:
+    record = exif_record(doc)
+    return len(record) if record else 0
 
 
 def magic_matches(doc: dict) -> bool:
@@ -112,6 +117,18 @@ def check_expect(fixture: str, doc: dict, expect: dict) -> list[str]:
         count = exif_count(doc)
         if count < int(expect["exif_field_count_min"]):
             errors.append(f"{fixture}: expected exif fields >= {expect['exif_field_count_min']}, got {count}")
+
+    if "exif_keys_any" in expect:
+        record = exif_record(doc) or {}
+        keys = set(record.keys())
+        wanted = set(expect["exif_keys_any"])
+        if not (keys & wanted):
+            errors.append(f"{fixture}: expected exif keys {wanted}, got sample {list(keys)[:12]}")
+
+    err_list = doc.get("errors") or []
+    for forbidden in expect.get("errors_must_not_include", []):
+        if any(forbidden in str(e) for e in err_list):
+            errors.append(f"{fixture}: triage errors must not include {forbidden!r}, got {err_list}")
 
     if "detected_mime_prefix" in expect:
         mime = (doc.get("detectedMime") or "").lower()

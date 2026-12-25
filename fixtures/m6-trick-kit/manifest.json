@@ -71,10 +71,12 @@
     },
     {
       "file": "13-exif-metadata.jpg",
-      "detection": "Image metadata (EXIF/XMP when exiftool present; XMP URL stubs offline)",
+      "detection": "EXIF / XMP metadata (ExifTool)",
       "expect": {
         "detected_mime_prefix": "image/",
-        "jpeg_xmp_metadata_urls": true
+        "exif_field_count_min": 3,
+        "exif_keys_any": ["Title", "Artist"],
+        "errors_must_not_include": ["exiftool unavailable", "exiftool execution failed"]
       }
     },
     {

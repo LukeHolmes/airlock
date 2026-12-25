@@ -22,7 +22,7 @@ CI runs them through `scripts/sandbox-triage-ci.sh` and validates JSON with `scr
 | `10-white-text.pdf` | Hidden PDF text heuristic | X-ray `white_on_white` |
 | `11-extension-spoof.pdf-as-txt.txt` | Extension vs magic | Extension mismatch (PDF bytes, `.txt` name) |
 | `12-polyglot-pdf-pe.txt` | Embedded PE marker | YARA `airlock_embedded_pe` |
-| `13-exif-metadata.jpg` | Image metadata | `image/*` MIME + XMP URL hints in X-ray (EXIF when `exiftool` is on PATH in image) |
+| `13-exif-metadata.jpg` | EXIF / XMP (ExifTool) | `exiftool` JSON with `Title` / `Artist` (≥ 3 fields); no `exiftool unavailable` in `errors` |
 | `14-office-hidden.docx` | Office hidden text | X-ray `vanish` / `white_on_white` / `tiny_font` |
 
 Regenerate fixtures:
