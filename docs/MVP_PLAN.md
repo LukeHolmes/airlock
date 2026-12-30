@@ -29,7 +29,12 @@ Open PRs after triage: **#23** (smoke test harness) and **#24** (Podman runtime 
 
 **Acceptance:** only #23 and #24 remain open — met.
 
-## Phase 2 — Release pipeline (effort: M) — **Mostly done**
+## Phase 2 — Release pipeline (effort: M) — **Mostly done (dry-run on stack)**
+
+**Doc/stack progress (#60–#66, not necessarily on `main` yet):**
+- Local CI parity script (`scripts/local-ci.sh`, `LOCAL_CI_DOCKER=1`) exercises docker + publish-sandbox amd64 smoke.
+- v0.5.0 release **dry-run** script + maintainer checklist (unsigned AppImage + local sandbox, no GHCR) — PR **#66**.
+- README demo captures (`capturePage`, real session flow) — PR **#64**; DOM-driven capture hardening — follow-up on #64.
 
 **Done:**
 - `release.yml` on `v*` tags; unsigned installers via electron-builder.
@@ -60,7 +65,7 @@ Open PRs after triage: **#23** (smoke test harness) and **#24** (Podman runtime 
 
 - Record demo GIF and screenshots; README and coldforge.tech card.
 
-**Acceptance:** not yet met.
+**Acceptance:** **Partially met on PR #64** (`docs/media/` GIF + PNGs, `scripts/capture-demo.sh`); portfolio card still open.
 
 ## Total estimate
 

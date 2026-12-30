@@ -29,7 +29,10 @@ export default function NutritionLabelPanel({ triageState, footer }: NutritionLa
   const report = triageState.status === 'complete' ? triageState.report : undefined;
 
   return (
-    <aside className="w-full md:w-[320px] lg:w-[360px] shrink-0 border-l border-[#23272F] bg-[#0C0E11] flex flex-col min-h-0">
+    <aside
+      data-testid="nutrition-label-panel"
+      className="w-full md:w-[320px] lg:w-[360px] shrink-0 border-l border-[#23272F] bg-[#0C0E11] flex flex-col min-h-0"
+    >
       <div className="h-10 border-b border-[#23272F] flex items-center gap-2 px-3">
         <ListTree size={14} className="text-[#3DE8D4]" />
         <span className="font-mono text-[11px] uppercase tracking-widest text-[#7E8B9A]">

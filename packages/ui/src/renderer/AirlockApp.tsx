@@ -509,13 +509,18 @@ export default function AirlockApp() {
         <div className="flex items-center gap-4">
           {viewState === 'active' && session && (
             <div className="flex items-center gap-4 no-drag">
-              <div className="flex items-center gap-2 bg-[#28D3BF]/10 border border-[#28D3BF]/20 px-2.5 py-1 rounded-[4px]">
+              <div
+                data-testid="session-sealed-badge"
+                className="flex items-center gap-2 bg-[#28D3BF]/10 border border-[#28D3BF]/20 px-2.5 py-1 rounded-[4px]"
+              >
                 <span className="w-2 h-2 rounded-full bg-[#3DE8D4] shadow-[0_0_8px_#3DE8D4]" />
                 <span className="font-mono text-[11px] font-medium tracking-widest text-[#3DE8D4] uppercase">
                   Sealed
                 </span>
               </div>
               <button
+                type="button"
+                data-testid="destroy-workspace"
                 onClick={handleDestroyWorkspace}
                 className="flex items-center gap-2 bg-[#F23D3D] hover:bg-[#FF5757] text-[#1A0A02] px-3 py-1.5 rounded-[6px] font-mono text-[12.5px] font-semibold transition-all duration-150 shadow-[0_0_15px_rgba(242,61,61,0.2)] active:scale-[0.97]"
               >
@@ -590,7 +595,10 @@ export default function AirlockApp() {
       )}
 
       {analysisResult && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-30 p-4">
+        <div
+          data-testid="session-analysis-modal"
+          className="fixed inset-0 bg-black/60 flex items-center justify-center z-30 p-4"
+        >
           <div className="bg-[#12151A] border border-[#23272F] rounded-[8px] p-4 max-w-lg w-full max-h-[80vh] overflow-auto">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-[15px] font-semibold text-[#ECEFF3]">Session Analysis</h3>
@@ -673,6 +681,7 @@ export default function AirlockApp() {
           {viewState === 'idle' && (
             <motion.div
               key="idle"
+              data-testid="home-idle"
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.98 }}
@@ -777,12 +786,16 @@ export default function AirlockApp() {
               ) : null}
 
               {session?.status === 'destroyed' && (
-                <div className="flex flex-col items-center gap-3">
+                <div
+                  data-testid="session-destroyed-idle"
+                  className="flex flex-col items-center gap-3"
+                >
                   <p className="text-[13px] text-[#AAB3BE] font-mono">
                     Session {session.sessionId.slice(0, 12)} destroyed
                   </p>
                   <button
                     type="button"
+                    data-testid="analyze-session"
                     onClick={handleAnalyzeSession}
                     className="px-4 py-2 bg-[#181C22] border border-[#23272F] rounded-[6px] font-mono text-[12px] text-[#ECEFF3] hover:border-[#3DE8D4]/50"
                   >
@@ -802,6 +815,7 @@ export default function AirlockApp() {
           {viewState === 'igniting' && (
             <motion.div
               key="igniting"
+              data-testid="igniting-panel"
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0 }}
@@ -843,6 +857,7 @@ export default function AirlockApp() {
           {viewState === 'active' && session && (
             <motion.div
               key="active"
+              data-testid="session-active-workspace"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0, scale: 0.98 }}
