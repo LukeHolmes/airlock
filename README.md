@@ -34,7 +34,7 @@ Captured on a clean Linux VM with Docker Engine, Xvfb, and builds from `main` (s
 
 You drag a file — a PDF, a `.docx`, an HTML attachment, a suspicious installer — onto Airlock. It spins up an ephemeral Docker container with a minimal headless desktop (KasmVNC), opens the file inside it using a sandboxed viewer (**Chromium**, **Evince**, **LibreOffice** for Office formats), runs **offline static triage** (ExifTool, PDF/Office probes, vendored YARA — no ClamAV), and streams the visual output plus a **nutrition-label panel** back to your screen via a WebSocket VNC feed.
 
-When you close the session, the container is forcibly killed and removed. No trace. No persistence. No network by default.
+When you close the session, the container is forcibly killed and removed. No trace. No persistence. File sessions use hardened containers with **no Internet bridge** on the strict isolated path; the default VNC file workflow uses a dedicated `airlock-isolated` bridge for localhost port publish — see [Threat model](docs/THREAT_MODEL.md) for egress nuances.
 
 You can also open URLs in a sandboxed Chromium instance when network access is explicitly enabled for that session.
 
@@ -297,6 +297,14 @@ After destroying a workspace, click **Analyze session** to run the lightweight d
 - [ ] AppArmor enforcement
 - [ ] Code signing / notarization
 - [ ] MIME sniffing via dedicated library
+
+---
+
+## Security & support
+
+- **[SECURITY.md](SECURITY.md)** — supported versions and vulnerability reporting
+- **[Threat model](docs/THREAT_MODEL.md)** — trust boundaries, residual risks, network nuances
+- **[Troubleshooting](docs/TROUBLESHOOTING.md)** — Docker, BuildKit, VNC, Node 24, permissions
 
 ---
 
