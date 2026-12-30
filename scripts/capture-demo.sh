@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Capture README demo assets: Electron capturePage + Docker sandbox on headless Xvfb.
+# UI automation uses AIRLOCK_DEMO_CAPTURE=1 DOM selectors (SIGUSR2), not xdotool.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -9,16 +10,20 @@ GEOM="${AIRLOCK_CAPTURE_GEOM:-1920x1080x24}"
 CAPTURE_FPS="${AIRLOCK_CAPTURE_FPS:-3}"
 DEMO_PDF="$(mktemp /tmp/airlock-demo-capture-XXXXXX.pdf)"
 FRAMES_DIR="$(mktemp -d /tmp/airlock-demo-frames-XXXXXX)"
+STAGING_MEDIA="$(mktemp -d /tmp/airlock-demo-staging-XXXXXX)"
 ELECTRON_LOG="/tmp/airlock-capture-electron.log"
 PID_FILE="/tmp/airlock-demo-electron.pid"
 SIGNAL_FILE="/tmp/airlock-demo-capture-out"
+CTL_FILE="/tmp/airlock-demo-ctl.json"
+CTL_RESULT="/tmp/airlock-demo-ctl.result"
 
 FRAME=0
 SLEEP_SEC="$(awk -v fps="$CAPTURE_FPS" 'BEGIN { printf "%.4f", 1/fps }')"
+BASELINE_UNIQUE="${AIRLOCK_DEMO_BASELINE_UNIQUE:-11}"
 
 cleanup() {
   rm -f "$DEMO_PDF" "$PID_FILE"
-  rm -rf "$FRAMES_DIR"
+  rm -rf "$FRAMES_DIR" "$STAGING_MEDIA"
   if [[ -n "${ELECTRON_PID:-}" ]]; then kill "$ELECTRON_PID" 2>/dev/null || true; fi
   if [[ -n "${XVFB_PID:-}" ]]; then kill "$XVFB_PID" 2>/dev/null || true; fi
 }
@@ -33,7 +38,7 @@ require_cmd() {
   }
 }
 
-for cmd in docker ffmpeg Xvfb xdotool convert identify pnpm node; do
+for cmd in docker ffmpeg Xvfb convert identify pnpm node; do
   require_cmd "$cmd"
 done
 
@@ -77,22 +82,83 @@ capture_frame() {
   request_capture "$FRAMES_DIR/frame-$(printf '%03d' "$FRAME").png"
 }
 
-capture_sleep() {
-  sleep "$SLEEP_SEC"
-  capture_frame
+capture_ticks() {
+  local n="$1"
+  local i
+  for ((i = 0; i < n; i++)); do
+    sleep "$SLEEP_SEC"
+    capture_frame
+  done
 }
 
-window_click() {
-  local x="$1" y="$2"
-  local wid
-  wid="$(xdotool search --name 'Airlock' 2>/dev/null | head -1 || true)"
-  [[ -n "$wid" ]] || {
-    log "FAIL: no Airlock window"
-    exit 1
-  }
-  xdotool windowactivate "$wid" 2>/dev/null || true
-  xdotool mousemove --window "$wid" "$x" "$y"
-  xdotool click 1
+demo_ctl_ok() {
+  node -e '
+const fs = require("fs");
+const p = process.argv[1];
+const j = JSON.parse(fs.readFileSync(p, "utf8"));
+if (!j.ok) {
+  console.error(j.error || j);
+  process.exit(1);
+}
+' "$CTL_RESULT"
+}
+
+demo_ctl() {
+  printf '%s' "$1" >"$CTL_FILE"
+  rm -f "$CTL_RESULT"
+  kill -USR2 "$ELECTRON_PID"
+  local _
+  for _ in $(seq 1 400); do
+    [[ -f "$CTL_RESULT" ]] && return 0
+    sleep 0.05
+  done
+  log "FAIL: demo ctl timeout ($1)"
+  exit 1
+}
+
+demo_wait() {
+  local testid="$1"
+  local timeout_ms="${2:-120000}"
+  demo_ctl "{\"cmd\":\"waitFor\",\"testId\":\"${testid}\",\"timeoutMs\":${timeout_ms}}"
+  demo_ctl_ok
+}
+
+demo_click() {
+  local testid="$1"
+  demo_ctl "{\"cmd\":\"click\",\"testId\":\"${testid}\"}"
+  demo_ctl_ok
+}
+
+demo_open_file() {
+  local file_path="$1"
+  local payload
+  payload="$(node -e 'console.log(JSON.stringify({cmd:"openFile",path:process.argv[1]}))' "$file_path")"
+  demo_ctl "$payload"
+  demo_ctl_ok
+}
+
+demo_is_visible() {
+  local testid="$1"
+  demo_ctl "{\"cmd\":\"isVisible\",\"testId\":\"${testid}\"}"
+  node -e '
+const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+process.exit(j.ok && j.visible ? 0 : 1);
+' "$CTL_RESULT"
+}
+
+demo_wait_with_captures() {
+  local testid="$1"
+  local timeout_ms="${2:-120000}"
+  local deadline=$((SECONDS + timeout_ms / 1000))
+  while [[ "$SECONDS" -lt "$deadline" ]]; do
+    capture_ticks 1
+    if demo_is_visible "$testid"; then
+      log "UI ready: ${testid}"
+      return 0
+    fi
+  done
+  log "FAIL: timed out waiting for ${testid}"
+  exit 1
 }
 
 cat >"$DEMO_PDF" <<'PDF'
@@ -127,6 +193,25 @@ count_unique_frames() {
   md5sum "$FRAMES_DIR"/*.png | awk '{print $1}' | sort -u | wc -l
 }
 
+build_gif() {
+  local dest="$1"
+  local palette="${dest%.gif}-palette.png"
+  local scale="${2:-960:-1}"
+  ffmpeg -y -framerate "$CAPTURE_FPS" -i "$FRAMES_DIR/frame-%03d.png" -vf "scale=${scale}:flags=lanczos,palettegen" "$palette" >/dev/null 2>&1
+  ffmpeg -y -framerate "$CAPTURE_FPS" -i "$FRAMES_DIR/frame-%03d.png" -i "$palette" \
+    -lavfi "scale=${scale}:flags=lanczos [x]; [x][1:v] paletteuse" -loop 0 "$dest" >/dev/null 2>&1
+  rm -f "$palette"
+  local bytes
+  bytes="$(stat -c%s "$dest")"
+  if [[ "$bytes" -gt 5242880 ]]; then
+    log "GIF ${bytes}B > 5MB; re-encoding at 720px..."
+    ffmpeg -y -framerate "$CAPTURE_FPS" -i "$FRAMES_DIR/frame-%03d.png" -vf "scale=720:-1:flags=lanczos,palettegen" "$palette" >/dev/null 2>&1
+    ffmpeg -y -framerate "$CAPTURE_FPS" -i "$FRAMES_DIR/frame-%03d.png" -i "$palette" \
+      -lavfi "scale=720:-1:flags=lanczos [x]; [x][1:v] paletteuse" -loop 0 "$dest" >/dev/null 2>&1
+    rm -f "$palette"
+  fi
+}
+
 cd "$ROOT"
 mkdir -p "$MEDIA_DIR"
 stop_airlock_containers
@@ -149,15 +234,15 @@ XVFB_PID=$!
 export DISPLAY=":${DISPLAY_NUM}"
 sleep 1
 
-rm -f "$PID_FILE"
+rm -f "$PID_FILE" "$CTL_RESULT"
 : >"$ELECTRON_LOG"
 FRAME=0
 
-log "Launching Electron (idle); GIF at ${CAPTURE_FPS} fps via capturePage..."
+log "Launching Electron; DOM demo ctl + ${CAPTURE_FPS} fps capturePage..."
 (
   cd "$ROOT/packages/ui"
   export AIRLOCK_DEMO_CAPTURE=1
-  export AIRLOCK_DEMO_CAPTURE_DIR="$MEDIA_DIR"
+  export AIRLOCK_DEMO_CAPTURE_DIR="$STAGING_MEDIA"
   export NODE_ENV=production
   exec pnpm exec electron --disable-gpu .
 ) >>"$ELECTRON_LOG" 2>&1 &
@@ -169,62 +254,43 @@ for _ in $(seq 1 60); do
 done
 ELECTRON_PID="$(cat "$PID_FILE")"
 
-for _ in $(seq 1 60); do
-  [[ -f "$MEDIA_DIR/session-home-idle.png" ]] && break
-  sleep 0.5
-done
+demo_wait_with_captures home-idle 60000
+capture_ticks 2
 
-capture_frame
-capture_sleep
-capture_sleep
+log "Opening demo PDF via demo IPC..."
+demo_open_file "$DEMO_PDF"
+capture_ticks 2
 
-log "Opening demo PDF..."
-(
-  cd "$ROOT/packages/ui"
-  NODE_ENV=production pnpm exec electron --disable-gpu . "$DEMO_PDF"
-) >>"$ELECTRON_LOG" 2>&1 || true
+log "Waiting for sealed session + KasmVNC + side panel..."
+demo_wait_with_captures session-sealed-badge 120000
+capture_ticks 3
+SESSION_STILL_FRAME=$FRAME
 
-SESSION_STILL_FRAME=""
-deadline=$((SECONDS + 50))
-while [[ "$SECONDS" -lt "$deadline" ]]; do
-  capture_sleep
-  if grep -q 'session:ready' "$ELECTRON_LOG" && [[ -z "$SESSION_STILL_FRAME" ]]; then
-  for _ in 1 2 3; do
-  capture_sleep
-  done
-  SESSION_STILL_FRAME=$FRAME
-  fi
-  [[ -n "$SESSION_STILL_FRAME" ]] && [[ "$((SECONDS))" -gt $((deadline - 20)) ]] && break
-done
-[[ -n "$SESSION_STILL_FRAME" ]] || {
-  log "FAIL: session never became ready"
-  exit 1
-}
+demo_wait_with_captures vnc-iframe 90000
+capture_ticks 3
 
-log "Side panel: scroll and plain-text acknowledgement..."
-window_click 1320 520
-xdotool click 4
-sleep 0.3
-window_click 1280 780
-for _ in 1 2 3 4 5 6; do
-  capture_sleep
-done
+demo_wait_with_captures nutrition-label-panel 90000
+demo_wait_with_captures plain-text-export-panel 90000
+capture_ticks 2
+
+log "Plain-text export acknowledgement..."
+demo_click plain-text-export-ack
+capture_ticks 4
 
 log "Destroy workspace..."
-window_click 1280 52
-for _ in 1 2 3 4 5; do
-  capture_sleep
-done
+demo_click destroy-workspace
+demo_wait_with_captures session-destroyed-idle 90000
+capture_ticks 4
 
 log "Analyze session..."
-window_click 700 640
-for _ in 1 2 3 4 5 6; do
-  capture_sleep
-done
+demo_click analyze-session
+demo_wait_with_captures session-analysis-modal 60000
+capture_ticks 8
 
-cp "$FRAMES_DIR/frame-$(printf '%03d' "$FRAME").png" "$MEDIA_DIR/session-analysis-export.png"
-cp "$FRAMES_DIR/frame-003.png" "$MEDIA_DIR/session-home-idle.png"
-cp "$FRAMES_DIR/frame-$(printf '%03d' "$SESSION_STILL_FRAME").png" "$MEDIA_DIR/session-vnc-active.png"
+ANALYSIS_STILL_FRAME=$FRAME
+cp "$FRAMES_DIR/frame-$(printf '%03d' "$SESSION_STILL_FRAME").png" "$STAGING_MEDIA/session-vnc-active.png"
+cp "$FRAMES_DIR/frame-$(printf '%03d' "$ANALYSIS_STILL_FRAME").png" "$STAGING_MEDIA/session-analysis-export.png"
+cp "$FRAMES_DIR/frame-003.png" "$STAGING_MEDIA/session-home-idle.png"
 
 UNIQUE="$(count_unique_frames)"
 log "Captured $FRAME GIF frames; unique md5: $UNIQUE"
@@ -236,28 +302,34 @@ fi
 kill "$ELECTRON_PID" 2>/dev/null || true
 ELECTRON_PID=""
 
+build_gif "$STAGING_MEDIA/demo.gif"
+
+VNC_MD5="$(md5sum "$STAGING_MEDIA/session-vnc-active.png" | awk '{print $1}')"
+ANALYSIS_MD5="$(md5sum "$STAGING_MEDIA/session-analysis-export.png" | awk '{print $1}')"
+GIF_BYTES="$(stat -c%s "$STAGING_MEDIA/demo.gif")"
+
+REPLACE_MEDIA=0
+if [[ "$UNIQUE" -gt "$BASELINE_UNIQUE" ]]; then
+  REPLACE_MEDIA=1
+fi
+if [[ "$ANALYSIS_MD5" != "$VNC_MD5" ]]; then
+  REPLACE_MEDIA=1
+fi
+
+if [[ "$REPLACE_MEDIA" -eq 1 ]]; then
+  log "Promoting staging media (unique=$UNIQUE baseline=$BASELINE_UNIQUE, analysis≠vnc still)."
+  cp "$STAGING_MEDIA"/*.{png,gif} "$MEDIA_DIR/"
+else
+  log "Keeping committed docs/media (unique=$UNIQUE baseline=$BASELINE_UNIQUE; analysis still matches vnc=$VNC_MD5)."
+fi
+
 verify_capture "$MEDIA_DIR/session-home-idle.png" 40000 0.04
 verify_capture "$MEDIA_DIR/session-vnc-active.png" 80000 0.12
 verify_capture "$MEDIA_DIR/session-analysis-export.png" 40000 0.04
 
-log "Building demo.gif (${CAPTURE_FPS} fps)..."
-PALETTE="$MEDIA_DIR/demo-palette.png"
-SCALE="960:-1"
-ffmpeg -y -framerate "$CAPTURE_FPS" -i "$FRAMES_DIR/frame-%03d.png" -vf "scale=${SCALE}:flags=lanczos,palettegen" "$PALETTE" >/dev/null 2>&1
-ffmpeg -y -framerate "$CAPTURE_FPS" -i "$FRAMES_DIR/frame-%03d.png" -i "$PALETTE" \
-  -lavfi "scale=${SCALE}:flags=lanczos [x]; [x][1:v] paletteuse" -loop 0 "$MEDIA_DIR/demo.gif" >/dev/null 2>&1
-rm -f "$PALETTE"
-
+log "Building demo.gif stats from promoted or existing file..."
 GIF_BYTES="$(stat -c%s "$MEDIA_DIR/demo.gif")"
-if [[ "$GIF_BYTES" -gt 5242880 ]]; then
-  log "GIF ${GIF_BYTES}B > 5MB; re-encoding at 720px..."
-  ffmpeg -y -framerate "$CAPTURE_FPS" -i "$FRAMES_DIR/frame-%03d.png" -vf "scale=720:-1:flags=lanczos,palettegen" "$PALETTE" >/dev/null 2>&1
-  ffmpeg -y -framerate "$CAPTURE_FPS" -i "$FRAMES_DIR/frame-%03d.png" -i "$PALETTE" \
-    -lavfi "scale=720:-1:flags=lanczos [x]; [x][1:v] paletteuse" -loop 0 "$MEDIA_DIR/demo.gif" >/dev/null 2>&1
-  rm -f "$PALETTE"
-fi
-GIF_BYTES="$(stat -c%s "$MEDIA_DIR/demo.gif")"
-log "demo.gif size=${GIF_BYTES} bytes frames=$FRAME unique=$UNIQUE"
+log "demo.gif size=${GIF_BYTES} bytes captured_frames=$FRAME captured_unique=$UNIQUE promoted=${REPLACE_MEDIA}"
 
 log "Sandbox framebuffer still..."
 AIRLOCK_VNC_FRAME_PNG="$MEDIA_DIR/sandbox-vnc-evince.png" pnpm sandbox:vnc-frame

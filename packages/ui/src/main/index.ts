@@ -48,6 +48,7 @@ import {
   demoCaptureDir,
   installDemoCaptureSignalHandler,
   isDemoCaptureEnabled,
+  registerDemoCaptureHost,
   scheduleDemoCapture,
 } from './demoWindowCapture.js';
 import { getReadiness, refreshReadiness } from './readiness.js';
@@ -847,7 +848,14 @@ app.whenReady().then(async () => {
 
   installDemoCaptureSignalHandler(() => mainWindow);
   if (isDemoCaptureEnabled()) {
+    registerDemoCaptureHost({
+      openFile: (filePath) => {
+        void deliverOpenFileToRenderer(filePath);
+      },
+    });
     void writeFile('/tmp/airlock-demo-electron.pid', String(process.pid));
+  } else {
+    registerDemoCaptureHost(null);
   }
 
   configureSessionForLocalVnc();
