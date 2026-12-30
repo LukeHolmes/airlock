@@ -112,6 +112,7 @@ maybe_docker_steps() {
   run_step docker_triage_ci bash scripts/sandbox-triage-ci.sh airlock/sandbox:test
   run_step docker_sandbox_build pnpm sandbox:build
   run_step docker_sandbox_smoke pnpm sandbox:smoke
+  run_step docker_vnc_frame_check pnpm sandbox:vnc-frame
   run_step docker_airlock_test pnpm airlock:test
 
   run_step publish_sandbox_build_amd64 bash -c '
