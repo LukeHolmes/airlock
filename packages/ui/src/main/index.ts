@@ -240,11 +240,7 @@ function createMainWindow(): BrowserWindow {
   attachDemoCaptureDiagnostics(window);
 
   if (demoCaptureDir()) {
-    scheduleDemoCapture(
-      () => window,
-      path.join(demoCaptureDir()!, 'session-home-idle.png'),
-      2500,
-    );
+    scheduleDemoCapture(() => window, path.join(demoCaptureDir()!, 'session-home-idle.png'), 2500);
   }
 
   if (process.env.NODE_ENV === 'development') {

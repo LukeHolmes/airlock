@@ -21,7 +21,9 @@ export function attachDemoCaptureDiagnostics(window: BrowserWindow): void {
     );
   });
   wc.on('render-process-gone', (_event, details) => {
-    console.error(`[renderer] render-process-gone reason=${details.reason} exitCode=${details.exitCode}`);
+    console.error(
+      `[renderer] render-process-gone reason=${details.reason} exitCode=${details.exitCode}`,
+    );
   });
   wc.on('did-finish-load', () => {
     console.log(`[renderer] did-finish-load url=${wc.getURL()}`);
