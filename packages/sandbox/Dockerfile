@@ -158,7 +158,8 @@ RUN apk add --no-cache \
     gtk+3.0 \
     adwaita-icon-theme \
     hicolor-icon-theme \
-    libnotify
+    libnotify \
+    xsetroot
 
 # Openbox configuration
 COPY <<'EOF' /etc/xdg/openbox/menu.xml
@@ -226,6 +227,13 @@ COPY <<'EOF' /etc/xdg/openbox/rc.xml
   </mouse>
 </openbox_config>
 EOF
+
+COPY <<'EOF' /etc/xdg/openbox/autostart
+#!/bin/sh
+# Visible root background before target app paints (headless Xvnc defaults to black).
+xsetroot -solid '#1A2332' &
+EOF
+RUN chmod +x /etc/xdg/openbox/autostart
 
 # ------------------------------------------------------------------------------
 # Stage 4: Applications (Chromium, Evince)
@@ -374,7 +382,7 @@ ENV TARGET_URL=""
 
 # Healthcheck (check if VNC is responding)
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-    CMD nc -z localhost 6901 || exit 1
+    CMD nc -z 127.0.0.1 6901 || exit 1
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["supervisord", "-n", "-c", "/etc/supervisor/conf.d/supervisord.conf"]

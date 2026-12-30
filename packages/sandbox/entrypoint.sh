@@ -162,7 +162,7 @@ start_kasmvnc() {
     local attempts=0
     local max_attempts=20
     while [[ $attempts -lt $max_attempts ]]; do
-        if nc -z localhost "${VNC_PORT}" 2>/dev/null; then
+        if nc -z 127.0.0.1 "${VNC_PORT}" 2>/dev/null; then
             log_info "KasmVNC ready on port ${VNC_PORT} (PID: ${vnc_pid})"
             log_info "Web interface available at container port ${VNC_PORT}"
             return 0
