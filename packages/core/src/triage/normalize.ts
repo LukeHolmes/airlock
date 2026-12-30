@@ -77,9 +77,9 @@ export function buildStaticTriageReport(
 
   const pdf =
     raw.pdf &&
-    (raw.pdf.javascript ||
-      raw.pdf.open_action ||
-      raw.pdf.launch ||
+    (Boolean(raw.pdf.javascript) ||
+      Boolean(raw.pdf.open_action) ||
+      Boolean(raw.pdf.launch) ||
       (raw.pdf.embedded_files ?? 0) > 0)
       ? {
           javascript: Boolean(raw.pdf.javascript),
@@ -92,7 +92,7 @@ export function buildStaticTriageReport(
 
   const office =
     raw.office &&
-    (raw.office.macros ||
+    (Boolean(raw.office.macros) ||
       (raw.office.auto_exec?.length ?? 0) > 0 ||
       (raw.office.ole_flags?.length ?? 0) > 0)
       ? {

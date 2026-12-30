@@ -20,10 +20,13 @@ Isolation is unchanged: ephemeral containers, **network off by default** for fil
 
 | PR | Summary |
 |----|---------|
+| **#62** | Renderer/session fixes on the release stack (includes browser-safe plain-text export — fixes `node:path` crash in the renderer) |
+| **#63** | KasmVNC headless canvas: IPv4 WebSocket URL / framebuffer visibility fixes in sandbox |
+| **#64** | README demo (`capturePage` GIF + stills), receipt-key warning bar below header, local-ci validation |
 | **#54** | ExifTool on PATH in sandbox image; fixture 13 expects real EXIF JSON |
 | **#57** | Pre-test bug sweep: buildx `ci:docker`, Alpine `exiftool` package, electron-builder 26 NSIS schema, first-run docs |
 | **#58** | Fail-closed egress isolation script; release `contents: write` scoped to release job; Vitest 4 projects |
-| **This branch** | Node 24 + version **0.5.0** metadata prep (no tag, no publish) |
+| **Node 24 prep** | `engines.node >=24`, version **0.5.0** metadata (no tag, no publish until checklist) |
 
 ## Sandbox image (GHCR)
 
@@ -44,8 +47,13 @@ First-run still falls back to bundled build context if the registry is unreachab
 
 See `docs/getting-started.md` for engine setup and first-run sandbox download/build.
 
+## Validation
+
+- **`scripts/local-ci.sh`** with `LOCAL_CI_DOCKER=1` maps CI + docker + publish-sandbox PR amd64 build + smoke on maintainer VMs.
+- **`scripts/release-dry-run.sh`** — unsigned AppImage + local `airlock/sandbox:*` tags + one xvfb session smoke; see `docs/RELEASE_CHECKLIST.md`.
+
 ## Known issues
 
-- **Headless / xvfb KasmVNC:** desktop canvas often stays black under automated display; validate on a real desktop before demo screenshots or GIFs.
+- **Headless / xvfb KasmVNC:** automated captures use Electron `capturePage` where needed; still validate on a real desktop before shipping marketing assets.
 - **GHCR tag freshness:** pre-release registry tags may lag bundled sandbox fixes; offline or pull-failure paths use the bundled Docker build context.
 - **Windows/macOS installers:** not exercised on every cloud validation run; treat Linux AppImage as the primary CI artifact until signed releases land.
