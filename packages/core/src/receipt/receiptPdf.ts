@@ -58,7 +58,9 @@ export function renderInspectionReceiptPdf(receipt: SignedInspectionReceipt): Bu
     `Started (UTC): ${p.session.startedAt}`,
     `Ended (UTC): ${p.session.endedAt}`,
     `Public key fingerprint: ${p.signingKey.publicKeyFingerprint}`,
-    `Indicators: ${p.staticTriage?.indicators.join('; ') || 'none'}`,
+    `Indicators: ${
+      p.staticTriage?.indicators?.length ? p.staticTriage.indicators.join('; ') : 'none'
+    }`,
     '',
     p.reserved.note,
     '',
