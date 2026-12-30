@@ -16,7 +16,7 @@ function flatUnrestrictedAllow(profile: typeof AIRLOCK_SECCOMP_PROFILE): Set<str
   const allowed = new Set<string>();
   for (const rule of profile.syscalls) {
     if (rule.action !== 'SCMP_ACT_ALLOW') continue;
-    if (rule.includes?.caps || rule.includes?.arches) continue;
+    if ((rule.includes?.caps ?? false) || (rule.includes?.arches ?? false)) continue;
     if (rule.includes && 'minKernel' in rule.includes) continue;
     if (rule.args?.length) continue;
     for (const name of rule.names ?? []) allowed.add(name);
