@@ -215,7 +215,7 @@ function createMainWindow(): BrowserWindow {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
-      preload: path.join(__dirname, '../../preload/preload/index.js'),
+      preload: path.join(__dirname, '../../preload/preload/index.cjs'),
       webSecurity: true,
       allowRunningInsecureContent: false,
       experimentalFeatures: false,
