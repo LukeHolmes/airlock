@@ -43,6 +43,13 @@ import {
 import { DOCKER_DOWNLOAD_URL } from './dockerCheck.js';
 import { pickOpenTargetFromArgv } from './openHandoff.js';
 import { resolveSetupGuidePath } from './docsPath.js';
+import {
+  attachDemoCaptureDiagnostics,
+  demoCaptureDir,
+  installDemoCaptureSignalHandler,
+  isDemoCaptureEnabled,
+  scheduleDemoCapture,
+} from './demoWindowCapture.js';
 import { getReadiness, refreshReadiness } from './readiness.js';
 import { getSandboxBuildContextPath } from './sandboxContext.js';
 import { loadOrCreateElectronReceiptKey } from './receiptKeyStore.js';
@@ -215,7 +222,7 @@ function createMainWindow(): BrowserWindow {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
-      preload: path.join(__dirname, '../../preload/preload/index.js'),
+      preload: path.join(__dirname, '../../preload/preload/index.cjs'),
       webSecurity: true,
       allowRunningInsecureContent: false,
       experimentalFeatures: false,
@@ -225,7 +232,15 @@ function createMainWindow(): BrowserWindow {
   if (process.env.VITE_DEV_SERVER_URL) {
     window.loadURL(process.env.VITE_DEV_SERVER_URL);
   } else {
-    window.loadFile(path.join(__dirname, '../../renderer/index.html'));
+    const rendererHtml = path.join(__dirname, '../../renderer/index.html');
+    console.log(`[main] Loading renderer file://${rendererHtml}`);
+    window.loadFile(rendererHtml);
+  }
+
+  attachDemoCaptureDiagnostics(window);
+
+  if (demoCaptureDir()) {
+    scheduleDemoCapture(() => window, path.join(demoCaptureDir()!, 'session-home-idle.png'), 2500);
   }
 
   if (process.env.NODE_ENV === 'development') {
@@ -384,6 +399,14 @@ function registerIpcHandlers(): void {
       if (result.status === 'running') {
         logSessionEvent('session:ready', result);
         emitSessionStarted(result);
+        const captureDir = demoCaptureDir();
+        if (captureDir) {
+          scheduleDemoCapture(
+            () => mainWindow,
+            path.join(captureDir, 'session-vnc-active.png'),
+            8000,
+          );
+        }
       } else if (result.status === 'error') {
         logSessionEvent('session:error', result, { reason: 'session_start_failed' });
         emitSessionError(result, 'Session failed to start');
@@ -821,6 +844,11 @@ function registerIpcHandlers(): void {
 
 app.whenReady().then(async () => {
   console.log(`[main] Airlock ${VERSION} starting...`);
+
+  installDemoCaptureSignalHandler(() => mainWindow);
+  if (isDemoCaptureEnabled()) {
+    void writeFile('/tmp/airlock-demo-electron.pid', String(process.pid));
+  }
 
   configureSessionForLocalVnc();
   createApplicationMenu();

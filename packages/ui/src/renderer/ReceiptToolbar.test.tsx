@@ -9,28 +9,9 @@ import ReceiptExportPanel from './receiptExportPanel.js';
 
 describe('Receipt UI', () => {
   afterEach(() => cleanup());
-  test('shows key warning when file-0600 protection', async () => {
-    const ipc = {
-      verifyReceipt: vi.fn(),
-      exportReceiptPublicKey: vi.fn(),
-      getReceiptKeyStatus: vi.fn().mockResolvedValue({
-        protectionLevel: 'file-0600',
-        warning: 'OS secret storage is unavailable',
-      }),
-    };
-
-    render(<ReceiptToolbar ipc={ipc} onStatusMessage={() => {}} onError={() => {}} />);
-    await waitFor(() => {
-      expect(screen.getByTestId('receipt-key-warning')).toBeTruthy();
-    });
-  });
-
   test('verify receipt surfaces tamper failure via onError', async () => {
     const onError = vi.fn();
     const ipc = {
-      getReceiptKeyStatus: vi
-        .fn()
-        .mockResolvedValue({ protectionLevel: 'os-keychain', warning: null }),
       exportReceiptPublicKey: vi.fn(),
       verifyReceipt: vi.fn().mockResolvedValue({
         ok: false,
@@ -51,9 +32,6 @@ describe('Receipt UI', () => {
   test('export public key reports path on success', async () => {
     const onStatus = vi.fn();
     const ipc = {
-      getReceiptKeyStatus: vi
-        .fn()
-        .mockResolvedValue({ protectionLevel: 'os-keychain', warning: null }),
       verifyReceipt: vi.fn(),
       exportReceiptPublicKey: vi.fn().mockResolvedValue({
         ok: true,

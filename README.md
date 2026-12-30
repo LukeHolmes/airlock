@@ -14,19 +14,20 @@ Design inspired by OpenClaw (Electron shell patterns; no OpenClaw source remains
 
 ## Demo / screenshots
 
+Captured on a Linux VM with **Docker**, **Node 24**, and the **Electron app under headless `Xvfb`** (`pnpm capture:demo`). Stills use Electron `webContents.capturePage()` (X11 grabs miss iframe/composited content in headless mode). Container still is a real framebuffer export.
+
 | | |
 |---|---|
-| First-run sandbox setup | ![Preparing your sandbox](docs/assets/first-run-progress.png) |
-| Session ended (analyze & export) | ![Session analysis](docs/assets/session-export.png) |
-| Ready to detonate | ![Idle drop zone](docs/assets/cleanup-idle.png) |
+| Home (drop zone) | ![Home idle](docs/media/session-home-idle.png) |
+| Sealed workspace + KasmVNC (Electron) | ![Active session](docs/media/session-vnc-active.png) |
+| PDF in sandbox (container framebuffer) | ![Sandbox VNC](docs/media/sandbox-vnc-evince.png) |
+| Session analysis / export panel | ![Analysis](docs/media/session-analysis-export.png) |
 
-**Short demo (first-run → idle → post-session):**
+**Short demo (idle → PDF session → destroy → analyze):**
 
-![Airlock setup and idle flow](docs/assets/airlock-demo.gif)
+![Airlock headless demo](docs/media/demo.gif)
 
-> **TODO:** Add a screenshot of an **active session** with the KasmVNC desktop visible, captured on a real GPU desktop (headless CI VMs cannot render the VNC canvas).
-
-Captured on a clean Linux VM with Docker Engine, Xvfb, and builds from `main` (see [clean-machine test](docs/CLEAN_MACHINE_TEST.md)).
+Regenerate: `pnpm sandbox:build && pnpm --filter @airlock/ui build && pnpm capture:demo`
 
 ---
 

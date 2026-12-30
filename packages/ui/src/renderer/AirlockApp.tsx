@@ -15,6 +15,7 @@ import VncViewer from './VncViewer';
 import NutritionLabelPanel from './NutritionLabelPanel';
 import type { TriageSessionState } from '@airlock/core/browser';
 import ReceiptToolbar from './ReceiptToolbar';
+import ReceiptKeyWarningBar from './ReceiptKeyWarningBar';
 import RemoveAirlockDataSettings from './RemoveAirlockDataSettings';
 import ReceiptExportPanel from './receiptExportPanel';
 import SessionJsonExportPanel from './SessionJsonExportPanel';
@@ -71,6 +72,8 @@ export default function AirlockApp() {
   const [triageState, setTriageState] = useState<TriageSessionState>({ status: 'pending' });
   const [activeFilePath, setActiveFilePath] = useState<string | null>(null);
   const [m4Status, setM4Status] = useState<string | null>(null);
+  const [receiptKeyWarning, setReceiptKeyWarning] = useState<string | null>(null);
+  const [receiptKeyWarningDismissed, setReceiptKeyWarningDismissed] = useState(false);
 
   const handleReadinessRefresh = useCallback(async () => {
     if (!ipc) return;
@@ -310,6 +313,9 @@ export default function AirlockApp() {
     if (!ipc) return;
 
     void ipc.getReadiness().then(setReadiness);
+    void ipc.getReceiptKeyStatus().then((status) => {
+      setReceiptKeyWarning(status.warning);
+    });
 
     ipc.installCrashTrap().catch((err: unknown) => {
       console.error('Failed to install crash trap:', err);
@@ -536,6 +542,13 @@ export default function AirlockApp() {
           )}
         </div>
       </header>
+
+      {receiptKeyWarning && !receiptKeyWarningDismissed ? (
+        <ReceiptKeyWarningBar
+          message={receiptKeyWarning}
+          onDismiss={() => setReceiptKeyWarningDismissed(true)}
+        />
+      ) : null}
 
       {receiptVerifyMessage && (
         <p className="px-4 py-2 text-[12px] font-mono text-[#3DE8D4] border-b border-[#23272F] bg-[#0C0E11]/60">
