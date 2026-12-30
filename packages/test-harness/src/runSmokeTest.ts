@@ -35,6 +35,18 @@ function printStep(step: StepResult): void {
   console.log(`${icon} ${step.label}${suffix}`);
 }
 
+function parsePortFromVncUrl(url?: string): number | null {
+  if (!url) {
+    return null;
+  }
+  try {
+    const port = Number(new URL(url).port);
+    return Number.isFinite(port) && port > 0 ? port : null;
+  } catch {
+    return null;
+  }
+}
+
 async function main(): Promise<number> {
   const steps: StepResult[] = [];
   const testPdf = join(tmpdir(), `airlock-smoke-${process.pid}.pdf`);
@@ -56,7 +68,8 @@ async function main(): Promise<number> {
 
     sessionId = session.id;
     containerId = session.id;
-    mappedPort = await getMappedPort(session.id);
+    mappedPort =
+      (await getMappedPort(session.id)) ?? parsePortFromVncUrl(session.vncUrl);
 
     const created = Boolean(session.id) && (await checkContainerExists(session.id));
     steps.push({
@@ -81,7 +94,8 @@ async function main(): Promise<number> {
     }
 
     if (!mappedPort) {
-      mappedPort = await getMappedPort(session.id);
+      mappedPort =
+        (await getMappedPort(session.id)) ?? parsePortFromVncUrl(session.vncUrl);
     }
 
     steps.push({

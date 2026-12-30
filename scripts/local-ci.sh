@@ -109,7 +109,9 @@ maybe_docker_steps() {
   '
 
   run_step docker_container_hardening bash -c '
-    AIRLOCK_SANDBOX_IMAGE=airlock/sandbox:test pnpm container:hardening
+    AIRLOCK_SANDBOX_IMAGE=airlock/sandbox:test \
+    AIRLOCK_VNC_RELAY_IMAGE=airlock/vnc-relay:test \
+    pnpm container:hardening
   '
   run_step docker_network_isolation bash scripts/sandbox-network-isolation.sh airlock/sandbox:test
   run_step docker_triage_ci bash scripts/sandbox-triage-ci.sh airlock/sandbox:test

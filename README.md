@@ -107,7 +107,7 @@ airlock/
 Every container is created fresh and destroyed on session end. No volumes persist between sessions. No state is written to the host outside of explicitly opted-in export paths.
 
 ### 2. Air-Gapped by Default
-File sessions attach to an internal Docker bridge (`airlock-isolated`) with no external egress. Network access is a deliberate, per-session opt-in.
+File sessions use a per-session **`Internal: true`** Docker network (no gateway) with **no DNS** on the sandbox; VNC is exposed on **127.0.0.1** only via an ephemeral socat relay or host proxy (see `docs/THREAT_MODEL.md`). URL/network access is a deliberate, per-session opt-in.
 
 ### 3. Violent Garbage Collection
 If the Electron main process crashes, exits, or is force-quit, crash traps issue `docker kill` + `docker rm` against all containers spawned in that session.
@@ -158,7 +158,7 @@ See also [`docs/security-model.md`](docs/security-model.md) for user-facing isol
 
 | Control | Value |
 |---|---|
-| Network | Internal bridge (`airlock-isolated`) for file sessions; bridge egress only when opted in |
+| Network | Per-session internal bridge for file sessions (zero egress); bridge egress only when opted in for URLs |
 | Capabilities | All dropped (`--cap-drop ALL`) |
 | Seccomp | Custom profile (Moby default basis, Airlock-hardened) |
 | Root filesystem | **Read-only** rootfs; bounded **tmpfs** for `/tmp`, caches, and viewer config |
