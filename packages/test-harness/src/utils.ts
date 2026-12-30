@@ -1,4 +1,5 @@
 import { execSync } from 'node:child_process';
+import http from 'node:http';
 
 import { docker } from '@airlock/core';
 import Dockerode from 'dockerode';
@@ -56,30 +57,30 @@ export async function getMappedPort(containerId: string): Promise<number | null>
   }
 }
 
-/** Matches the HTTP/HTTPS probe used in `.github/workflows/ci.yml` docker job. */
-function probeVncHttp(port: number): boolean {
-  try {
-    execSync(`curl -sf http://127.0.0.1:${port}/ >/dev/null`, { stdio: 'ignore' });
-    return true;
-  } catch {
-    try {
-      execSync(`curl -skf https://127.0.0.1:${port}/ >/dev/null`, { stdio: 'ignore' });
-      return true;
-    } catch {
-      return false;
-    }
-  }
+function probeVncHttp(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const req = http.get(`http://127.0.0.1:${port}/`, { timeout: 2000 }, (res) => {
+      res.resume();
+      const code = res.statusCode ?? 0;
+      resolve(code >= 200 && code < 400);
+    });
+    req.on('timeout', () => {
+      req.destroy();
+      resolve(false);
+    });
+    req.on('error', () => resolve(false));
+  });
 }
 
 export async function waitForVnc(port: number, timeoutMs = 90000): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
 
   while (Date.now() < deadline) {
-    if (probeVncHttp(port)) {
+    if (await probeVncHttp(port)) {
       return true;
     }
 
-    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await new Promise((resolve) => setTimeout(resolve, 500));
   }
 
   return false;

@@ -13,12 +13,15 @@
  * in the session registry are synchronously force-killed.
  */
 
-import { execSync } from 'node:child_process';
+import { execFile, execSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 
 import Dockerode from 'dockerode';
+
+const execFileAsync = promisify(execFile);
 import { getSharedDockerClient } from './engineClient.js';
 import { log } from '../debug/logger.js';
 import {
@@ -30,8 +33,11 @@ import {
   listManagedAirlockContainers,
   MAX_MANAGED_CLEANUP,
 } from './containerLifecycle.js';
-import { ensureIsolatedNetwork } from './network.js';
 import { buildAirlockHostConfig } from './containerHostConfig.js';
+import { createSessionInternalNetwork, removeSessionInternalNetwork } from './sessionNetwork.js';
+import { isUserBridgeIccSupported } from './dockerIcc.js';
+import { startHostVncProxy, type HostVncProxy } from './hostVncProxy.js';
+import { createVncRelay } from './vncRelay.js';
 
 const VNC_CONTAINER_PORT = '6901/tcp';
 
@@ -93,6 +99,14 @@ export interface ContainerSession {
   vncUrl?: string;
   /** Full KasmVNC client page URL */
   vncPageUrl?: string;
+  /** socat relay container id (file / isolated VNC sessions) */
+  vncRelayContainerId?: string;
+  /** Host docker-exec TCP proxy when bridge ICC is unavailable */
+  vncHostProxy?: HostVncProxy;
+  /** How VNC reaches the host (for audits / hardening) */
+  vncProxyMode?: 'relay' | 'host-exec';
+  /** Per-session internal Docker network name */
+  sessionNetworkName?: string;
 }
 
 /**
@@ -252,20 +266,8 @@ export function violentGarbageCollect(): void {
   violentGarbageCollectManagedSync(process.pid);
 }
 
-async function resolveContainerNetworkMode(
-  docker: Dockerode,
-  config: AirlockContainerConfig,
-): Promise<string> {
-  if (config.networkMode === 'enabled') {
-    return 'bridge';
-  }
-
-  // Isolated: use the air-gapped bridge when VNC port publishing is required.
-  if (config.publishVnc) {
-    return ensureIsolatedNetwork(docker);
-  }
-
-  return 'none';
+function usesInternalSessionNetwork(config: AirlockContainerConfig): boolean {
+  return config.publishVnc === true && config.networkMode !== 'enabled';
 }
 
 function parseHostPort(vncUrl?: string): number | undefined {
@@ -311,6 +313,33 @@ function probeLocalHttpOk(url: string, timeoutMs = 2000): Promise<boolean> {
   });
 }
 
+async function waitForSandboxVncListen(
+  container: Dockerode.Container,
+  timeoutMs = 90_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  const containerId = container.id;
+  while (Date.now() < deadline) {
+    try {
+      await execFileAsync('docker', [
+        'exec',
+        containerId,
+        'wget',
+        '-q',
+        '-O',
+        '/dev/null',
+        '--timeout=2',
+        'http://127.0.0.1:6901/',
+      ]);
+      return;
+    } catch {
+      // container may still be starting
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error(`Sandbox KasmVNC did not listen on :6901 within ${timeoutMs}ms`);
+}
+
 async function waitForVncReady(
   container: Dockerode.Container,
   timeoutMs = 15000,
@@ -332,7 +361,15 @@ async function waitForVncReady(
   }
 
   const info = await container.inspect();
-  return resolveVncUrls(info);
+  const urls = resolveVncUrls(info);
+  if (urls.vncUrl) {
+    const ready = await probeLocalHttpOk(urls.vncUrl, 3000);
+    if (ready) {
+      return urls;
+    }
+  }
+
+  throw new Error(`VNC did not become ready within ${timeoutMs}ms`);
 }
 
 function buildBinds(config: AirlockContainerConfig): string[] {
@@ -373,12 +410,29 @@ export async function createContainer(config: AirlockContainerConfig): Promise<C
     envArray.push('RUNSC_DEBUG=1');
   }
 
-  const networkMode = await resolveContainerNetworkMode(docker, config);
+  const internalSessionNet = usesInternalSessionNetwork(config);
+  let sessionNetworkName: string | undefined;
+  let networkMode: string;
+
+  if (config.networkMode === 'enabled') {
+    networkMode = 'bridge';
+  } else if (internalSessionNet) {
+    sessionNetworkName = await createSessionInternalNetwork(docker, config.name);
+    networkMode = sessionNetworkName;
+  } else {
+    networkMode = 'none';
+  }
+
   const hostConfig = buildAirlockHostConfig({
     networkMode,
     binds: buildBinds(config),
     tmpfs: config.tmpfs,
   });
+
+  if (internalSessionNet) {
+    hostConfig.Dns = [];
+    hostConfig.DnsSearch = [];
+  }
 
   const createOptions: Dockerode.ContainerCreateOptions = {
     Image: config.image,
@@ -405,7 +459,7 @@ export async function createContainer(config: AirlockContainerConfig): Promise<C
     createOptions.Cmd = config.cmd;
   }
 
-  if (config.publishVnc) {
+  if (config.publishVnc && !internalSessionNet) {
     createOptions.ExposedPorts = { [VNC_CONTAINER_PORT]: {} };
     hostConfig.PortBindings = {
       [VNC_CONTAINER_PORT]: [{ HostIp: '127.0.0.1', HostPort: '0' }],
@@ -439,31 +493,77 @@ export async function createContainer(config: AirlockContainerConfig): Promise<C
     targetUrl: config.env?.TARGET_URL ?? '',
   });
 
-  const inspectAfterStart = await container.inspect();
-  const initialUrls = resolveVncUrls(inspectAfterStart);
-  const initialPort = parseHostPort(initialUrls.vncUrl);
+  let vncProbeTarget: Dockerode.Container = container;
+  let vncRelayContainerId: string | undefined;
+  let vncHostProxy: HostVncProxy | undefined;
+  let vncProxyMode: ContainerSession['vncProxyMode'];
+  const vncReadyTimeoutMs = internalSessionNet ? 90_000 : 15_000;
 
-  registry.register({
-    id: inspectAfterStart.Id,
-    name: config.name,
-    createdAt: new Date(),
-    config,
-    sandboxImageRef: config.image,
-    sandboxImageDigest,
-    vncUrl: initialUrls.vncUrl,
-    vncPageUrl: initialUrls.vncPageUrl,
-  });
+  let vncUrl: string | undefined;
+  let vncPageUrl: string | undefined;
 
-  log('INFO', 'Port binding resolved', {
-    eventName: 'container.start.port',
-    phase: 'start',
-    sessionId: container.id,
-    containerId: container.id,
-    port: initialPort,
-    hostPort: initialPort,
-  });
+  if (internalSessionNet && sessionNetworkName) {
+    await waitForSandboxVncListen(container, vncReadyTimeoutMs);
 
-  const { vncUrl, vncPageUrl } = config.publishVnc ? await waitForVncReady(container) : initialUrls;
+    const bridgeIcc = await isUserBridgeIccSupported(docker);
+    if (bridgeIcc) {
+      const relay = await createVncRelay(docker, {
+        sessionName: config.name,
+        sessionNetworkName,
+        targetHost: config.name,
+      });
+      vncRelayContainerId = relay.id;
+      vncProxyMode = 'relay';
+      vncProbeTarget = relay;
+      log('INFO', 'VNC relay started', {
+        eventName: 'container.vnc.relay',
+        phase: 'vnc',
+        sessionId: container.id,
+        containerId: container.id,
+        relayContainerId: relay.id,
+        targetHost: config.name,
+      });
+
+      const relayUrls = await waitForVncReady(vncProbeTarget, vncReadyTimeoutMs);
+      vncUrl = relayUrls.vncUrl;
+      vncPageUrl = relayUrls.vncPageUrl;
+    } else {
+      vncHostProxy = await startHostVncProxy(container.id);
+      vncProxyMode = 'host-exec';
+      vncUrl = vncHostProxy.vncUrl;
+      vncPageUrl = vncHostProxy.vncPageUrl;
+      log('INFO', 'VNC host proxy started (bridge ICC unavailable)', {
+        eventName: 'container.vnc.host_proxy',
+        phase: 'vnc',
+        sessionId: container.id,
+        containerId: container.id,
+        port: vncHostProxy.port,
+      });
+
+      const deadline = Date.now() + vncReadyTimeoutMs;
+      let ready = false;
+      while (Date.now() < deadline) {
+        if (await probeLocalHttpOk(vncUrl)) {
+          ready = true;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+      if (!ready) {
+        vncHostProxy.stop();
+        throw new Error(`VNC host proxy did not become ready within ${vncReadyTimeoutMs}ms`);
+      }
+    }
+  } else if (config.publishVnc) {
+    const relayUrls = await waitForVncReady(vncProbeTarget, vncReadyTimeoutMs);
+    vncUrl = relayUrls.vncUrl;
+    vncPageUrl = relayUrls.vncPageUrl;
+  } else {
+    const inspectAfterStart = await vncProbeTarget.inspect();
+    const initialUrls = resolveVncUrls(inspectAfterStart);
+    vncUrl = initialUrls.vncUrl;
+    vncPageUrl = initialUrls.vncPageUrl;
+  }
 
   log('INFO', 'VNC URL generated', {
     eventName: 'container.vnc.ready',
@@ -477,6 +577,15 @@ export async function createContainer(config: AirlockContainerConfig): Promise<C
 
   const info = await container.inspect();
 
+  log('INFO', 'Port binding resolved', {
+    eventName: 'container.start.port',
+    phase: 'start',
+    sessionId: container.id,
+    containerId: container.id,
+    port: parseHostPort(vncUrl),
+    hostPort: parseHostPort(vncUrl),
+  });
+
   const session: ContainerSession = {
     id: info.Id,
     name: config.name,
@@ -486,6 +595,10 @@ export async function createContainer(config: AirlockContainerConfig): Promise<C
     sandboxImageDigest,
     vncUrl,
     vncPageUrl,
+    vncRelayContainerId,
+    vncHostProxy,
+    vncProxyMode,
+    sessionNetworkName,
   };
   registry.register(session);
 
@@ -518,6 +631,14 @@ export async function destroyContainer(sessionId: string): Promise<void> {
   });
 
   const docker = getDocker();
+  const session = registry.get(sessionId);
+
+  session?.vncHostProxy?.stop();
+
+  if (session?.vncRelayContainerId) {
+    await forceDestroyContainerId(docker, session.vncRelayContainerId);
+  }
+
   const removed = await forceDestroyContainerId(docker, sessionId);
   log(removed ? 'INFO' : 'WARN', removed ? 'Container removed' : 'Container removal incomplete', {
     eventName: removed ? 'container.destroy.removed' : 'container.destroy.remove_failed',
@@ -526,12 +647,23 @@ export async function destroyContainer(sessionId: string): Promise<void> {
     containerId: sessionId,
   });
 
+  if (session?.sessionNetworkName) {
+    await removeSessionInternalNetwork(docker, session.sessionNetworkName);
+  }
+
   registry.unregister(sessionId);
 }
 
 export async function shutdownManagedContainers(): Promise<void> {
   const docker = getDocker();
-  const registryIds = registry.getAll().map((session) => session.id);
+  for (const session of registry.getAll()) {
+    session.vncHostProxy?.stop();
+  }
+  const registryIds = registry
+    .getAll()
+    .flatMap((session) =>
+      [session.id, session.vncRelayContainerId].filter((id): id is string => Boolean(id)),
+    );
   try {
     await destroyManagedContainersForOwner(docker, process.pid, { extraIds: registryIds });
   } catch (error) {
@@ -581,6 +713,18 @@ export async function killContainer(sessionId: string): Promise<void> {
     await container.remove({ force: true, v: true });
   } catch {
     // Ignore — container may already be removed
+  }
+
+  const session = registry.get(sessionId);
+  if (session?.vncRelayContainerId) {
+    try {
+      await docker.getContainer(session.vncRelayContainerId).remove({ force: true, v: true });
+    } catch {
+      // ignore
+    }
+  }
+  if (session?.sessionNetworkName) {
+    await removeSessionInternalNetwork(docker, session.sessionNetworkName);
   }
 
   registry.unregister(sessionId);

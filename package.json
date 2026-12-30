@@ -14,7 +14,7 @@
     "prepackage": "node scripts/verify-sandbox-bundle.mjs",
     "sandbox:build": "DOCKER_BUILDKIT=1 docker buildx build --load -t airlock/sandbox:latest ./packages/sandbox",
     "sandbox:smoke": "bash scripts/sandbox-smoke.sh",
-    "core:smoke": "pnpm --filter @airlock/core build && node --import ./scripts/register-core.mjs scripts/core-smoke.mjs",
+    "core:smoke": "pnpm --filter @airlock/core build && pnpm vnc-relay:build && node --import ./scripts/register-core.mjs scripts/core-smoke.mjs",
     "airlock:test": "pnpm --filter @airlock/core build && pnpm --filter @airlock/test-harness build && pnpm --filter @airlock/test-harness smoke",
     "pretest:smoke": "pnpm build && pnpm sandbox:build",
     "typecheck": "pnpm --filter @airlock/core build && pnpm --filter @airlock/core typecheck && pnpm --filter @airlock/ui typecheck",
@@ -25,8 +25,9 @@
     "format:check": "prettier --check 'packages/core/src/**/*.ts' 'packages/ui/src/**/*.{ts,tsx}' --ignore-path .prettierignore",
     "ci:lint": "node scripts/check-renderer-core-imports.mjs && node scripts/check-openclaw-leftovers.mjs && pnpm lint && pnpm format:check",
     "ci:local": "bash scripts/local-ci.sh",
-    "ci:docker": "DOCKER_BUILDKIT=1 docker buildx build --load --build-arg TARGETARCH=${TARGETARCH:-amd64} -t airlock/sandbox:test ./packages/sandbox",
-    "container:hardening": "pnpm --filter @airlock/core build && AIRLOCK_SANDBOX_IMAGE=${AIRLOCK_SANDBOX_IMAGE:-airlock/sandbox:test} node --import ./scripts/register-core.mjs scripts/container-hardening-regression.mjs",
+    "ci:docker": "DOCKER_BUILDKIT=1 docker buildx build --load --build-arg TARGETARCH=${TARGETARCH:-amd64} -t airlock/sandbox:test ./packages/sandbox && DOCKER_BUILDKIT=1 docker build -t airlock/vnc-relay:test ./packages/vnc-relay",
+    "vnc-relay:build": "DOCKER_BUILDKIT=1 docker build -t airlock/vnc-relay:latest ./packages/vnc-relay",
+    "container:hardening": "pnpm --filter @airlock/core build && AIRLOCK_SANDBOX_IMAGE=${AIRLOCK_SANDBOX_IMAGE:-airlock/sandbox:test} AIRLOCK_VNC_RELAY_IMAGE=${AIRLOCK_VNC_RELAY_IMAGE:-airlock/vnc-relay:test} node --import ./scripts/register-core.mjs scripts/container-hardening-regression.mjs",
     "verify-receipt": "pnpm --filter @airlock/core build && node scripts/verify-receipt.mjs"
   },
   "build": {

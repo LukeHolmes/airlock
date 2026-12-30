@@ -4,6 +4,7 @@
  * assert docker inspect + in-container checks. Requires Docker + airlock/sandbox image.
  */
 import { execFile } from 'node:child_process';
+import http from 'node:http';
 import { writeFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,7 +13,6 @@ import { promisify } from 'node:util';
 import { docker } from '@airlock/core';
 
 const {
-  AIRLOCK_ISOLATED_NETWORK,
   CONTAINER_MEMORY_BYTES,
   CONTAINER_NANO_CPUS,
   CONTAINER_PIDS_LIMIT,
@@ -27,6 +27,21 @@ const execFileAsync = promisify(execFile);
 
 const IMAGE = process.env.AIRLOCK_SANDBOX_IMAGE ?? 'airlock/sandbox:latest';
 const results = [];
+
+function probeLocalHttpOk(url, timeoutMs = 5000) {
+  return new Promise((resolve) => {
+    const req = http.get(url, { timeout: timeoutMs }, (res) => {
+      res.resume();
+      const code = res.statusCode ?? 0;
+      resolve(code >= 200 && code < 400);
+    });
+    req.on('timeout', () => {
+      req.destroy();
+      resolve(false);
+    });
+    req.on('error', () => resolve(false));
+  });
+}
 
 function record(name, pass, detail = '') {
   results.push({ name, pass, detail });
@@ -154,15 +169,14 @@ async function assertCommonHardening(containerId, { expectNetworkMode }) {
   }
   record('write to /tmp allowed', tmpWriteOk, tmpWriteOk ? 'ok' : 'failed');
 
-  const { stdout: cacheMount } = await execInContainer(
-    containerId,
-    'mount | grep "on /home/airlock/.cache " || true',
-  );
+  const tmpfsJson = await dockerInspect(containerId, '{{json .HostConfig.Tmpfs}}');
   const opts = DEFAULT_CONTAINER_TMPFS['/home/airlock/.cache'];
   record(
     'tmpfs .cache noexec,nosuid',
-    cacheMount.includes('noexec') && cacheMount.includes('nosuid'),
-    cacheMount.trim() || opts,
+    tmpfsJson.includes('/home/airlock/.cache') &&
+      tmpfsJson.includes('noexec') &&
+      tmpfsJson.includes('nosuid'),
+    tmpfsJson.slice(0, 160) || opts,
   );
 }
 
@@ -187,14 +201,26 @@ async function assertNetworkIsolation(containerId, { onlyLoopback }) {
   }
   const egressLabel = onlyLoopback
     ? 'egress/DNS probe fails (network none)'
-    : 'egress/DNS probe fails (file/VNC on airlock-isolated bridge)';
+    : 'egress/DNS probe fails (file session internal network)';
+  record(egressLabel, !egressOk, egressOk ? 'PROBE SUCCEEDED (weakness)' : 'blocked');
+}
+
+async function assertRelayHardening(relayId) {
+  const capDrop = await dockerInspect(relayId, '{{json .HostConfig.CapDrop}}');
+  record('relay cap-drop ALL', capDrop.includes('ALL'), capDrop);
+
+  const privileged = await dockerInspect(relayId, '{{.HostConfig.Privileged}}');
+  record('relay Privileged false', privileged === 'false', privileged);
+
+  const hostBind = await dockerInspect(relayId, '{{json .HostConfig.PortBindings}}');
   record(
-    egressLabel,
-    !egressOk,
-    egressOk
-      ? 'PROBE SUCCEEDED — documented gap until v0.2.0 network egress policy (see network.ts)'
-      : 'blocked',
+    'relay host port 127.0.0.1 only',
+    hostBind.includes('127.0.0.1') && !hostBind.includes('0.0.0.0'),
+    hostBind.slice(0, 120),
   );
+
+  const role = await dockerInspect(relayId, '{{index .Config.Labels "app.airlock.role"}}');
+  record('relay role label', role === 'vnc-relay', role);
 }
 
 async function runNoneNetworkProbe() {
@@ -243,7 +269,25 @@ startxref
       name: `airlock-hardening-file-${Date.now()}`,
     });
 
-    await assertCommonHardening(session.id, { expectNetworkMode: AIRLOCK_ISOLATED_NETWORK });
+    const netName = session.sessionNetworkName ?? '';
+    record(
+      'file session per-session internal network',
+      netName.startsWith('airlock-sess-'),
+      netName,
+    );
+
+    await assertCommonHardening(session.id, { expectNetworkMode: netName });
+
+    if (netName) {
+      const { stdout: internalFlag } = await execFileAsync('docker', [
+        'network',
+        'inspect',
+        '--format',
+        '{{.Internal}}',
+        netName,
+      ]);
+      record('session network Internal true', internalFlag.trim() === 'true', internalFlag.trim());
+    }
 
     const binds = await dockerInspect(session.id, '{{json .HostConfig.Binds}}');
     record(
@@ -252,13 +296,35 @@ startxref
       binds,
     );
 
+    const hostPorts = await dockerInspect(session.id, '{{json .HostConfig.PortBindings}}');
+    record(
+      'session has no host port publish',
+      hostPorts === 'null' || hostPorts === '' || hostPorts === '{}',
+      hostPorts,
+    );
+
     await assertNetworkIsolation(session.id, { onlyLoopback: false });
 
-    record(
-      'file session uses isolated bridge (not host network)',
-      (await dockerInspect(session.id, '{{.HostConfig.NetworkMode}}')) === AIRLOCK_ISOLATED_NETWORK,
-      'VNC port publish requires airlock-isolated per network.ts',
-    );
+    if (session.vncProxyMode === 'relay' && session.vncRelayContainerId) {
+      await assertRelayHardening(session.vncRelayContainerId);
+    } else if (session.vncProxyMode === 'host-exec') {
+      record('VNC host-exec proxy (ICC-limited engine)', true, 'host-exec');
+    } else {
+      record('VNC proxy present (relay or host-exec)', false, session.vncProxyMode ?? 'none');
+    }
+
+    if (session.vncUrl) {
+      let vncOk = false;
+      const deadline = Date.now() + 20_000;
+      while (Date.now() < deadline) {
+        if (await probeLocalHttpOk(session.vncUrl)) {
+          vncOk = true;
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      record('VNC HTTP via relay on 127.0.0.1', vncOk, session.vncUrl);
+    }
   } finally {
     if (session) {
       await destroyContainer(session.id);
