@@ -53,6 +53,7 @@ describe('buildAirlockHostConfig', () => {
     assert.equal(flatAllow.has('keyctl'), false);
     assert.equal(flatAllow.has('pivot_root'), false);
     assert.equal(hostConfig.AutoRemove, true);
+    assert.equal(hostConfig.Privileged, false);
   });
 
   test('tmpfs defaults include viewer scratch paths with nodev and size caps', () => {
