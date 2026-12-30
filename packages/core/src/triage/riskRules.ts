@@ -113,11 +113,16 @@ export function deriveTriageRiskLevel(input: {
     return 'high';
   }
 
-  if (yaraMedium || input.pdf?.javascript || input.pdf?.launch || xrayLevel === 'medium') {
+  if (
+    yaraMedium ||
+    Boolean(input.pdf?.javascript) ||
+    Boolean(input.pdf?.launch) ||
+    xrayLevel === 'medium'
+  ) {
     return 'medium';
   }
 
-  if (input.office?.macrosPresent || input.pdf?.openAction) {
+  if (Boolean(input.office?.macrosPresent) || Boolean(input.pdf?.openAction)) {
     return 'medium';
   }
 
