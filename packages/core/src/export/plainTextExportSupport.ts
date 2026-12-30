@@ -1,5 +1,3 @@
-import path from 'node:path';
-
 const PLAIN_TEXT_HOST_SUFFIXES = new Set([
   '.pdf',
   '.doc',
@@ -25,7 +23,12 @@ const PLAIN_TEXT_HOST_SUFFIXES = new Set([
   '.log',
 ]);
 
+function hostFileExtension(hostFilePath: string): string {
+  const base = hostFilePath.replace(/\\/g, '/').split('/').pop() ?? hostFilePath;
+  const dot = base.lastIndexOf('.');
+  return dot === -1 ? '' : base.slice(dot).toLowerCase();
+}
+
 export function isPlainTextExportSupported(hostFilePath: string): boolean {
-  const ext = path.extname(hostFilePath).toLowerCase();
-  return PLAIN_TEXT_HOST_SUFFIXES.has(ext);
+  return PLAIN_TEXT_HOST_SUFFIXES.has(hostFileExtension(hostFilePath));
 }

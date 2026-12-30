@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
-# Capture genuine README demo assets: Electron + Docker sandbox on headless Xvfb.
-# Requires: docker, ffmpeg, Xvfb, xdotool, imagemagick (import), Node 24, pnpm.
+# Capture README demo assets: real Electron (capturePage) + Docker sandbox on headless Xvfb.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MEDIA_DIR="${AIRLOCK_MEDIA_DIR:-$ROOT/docs/media}"
 DISPLAY_NUM="${AIRLOCK_CAPTURE_DISPLAY:-90}"
-GEOM="${AIRLOCK_CAPTURE_GEOM:-1400x900x24}"
+GEOM="${AIRLOCK_CAPTURE_GEOM:-1920x1080x24}"
 DEMO_PDF="$(mktemp /tmp/airlock-demo-capture-XXXXXX.pdf)"
+FRAMES_DIR="$(mktemp -d /tmp/airlock-demo-frames-XXXXXX)"
 ELECTRON_LOG="/tmp/airlock-capture-electron.log"
+PID_FILE="/tmp/airlock-demo-electron.pid"
+SIGNAL_FILE="/tmp/airlock-demo-capture-out"
 
 cleanup() {
-  rm -f "$DEMO_PDF"
+  rm -f "$DEMO_PDF" "$PID_FILE"
+  rm -rf "$FRAMES_DIR"
   if [[ -n "${ELECTRON_PID:-}" ]]; then kill "$ELECTRON_PID" 2>/dev/null || true; fi
   if [[ -n "${XVFB_PID:-}" ]]; then kill "$XVFB_PID" 2>/dev/null || true; fi
 }
@@ -26,11 +29,44 @@ require_cmd() {
   }
 }
 
-for cmd in docker ffmpeg Xvfb xdotool import convert identify pnpm node; do
+for cmd in docker ffmpeg Xvfb xdotool convert identify pnpm node; do
   require_cmd "$cmd"
 done
 
-mkdir -p "$MEDIA_DIR"
+luma_stats() {
+  local f="$1"
+  identify -format 'mean_luma=%[fx:mean*255] stdev=%[fx:standard_deviation] bytes=%b' "$f"
+}
+
+verify_capture() {
+  local f="$1"
+  local min_bytes="$2"
+  local min_stdev="$3"
+  local stats
+  stats="$(luma_stats "$f")"
+  log "verify $f $stats"
+  local bytes="${stats#*bytes=}"
+  local stdev="${stats#*stdev=}"
+  stdev="${stdev%% *}"
+  awk -v b="$bytes" -v s="$stdev" -v min_b="$min_bytes" -v min_s="$min_stdev" 'BEGIN {
+    if (b+0 < min_b+0 || s+0 < min_s+0) exit 1
+  }' || {
+    log "FAIL: $f failed quality gate (min_bytes=$min_bytes min_stdev=$min_stdev)"
+    exit 1
+  }
+}
+
+request_capture() {
+  local out="$1"
+  echo "$out" >"$SIGNAL_FILE"
+  kill -USR1 "$ELECTRON_PID"
+  for _ in $(seq 1 30); do
+    [[ -f "$out" ]] && return 0
+    sleep 0.2
+  done
+  log "FAIL: capture timed out for $out"
+  exit 1
+}
 
 cat >"$DEMO_PDF" <<'PDF'
 %PDF-1.4
@@ -60,43 +96,12 @@ stop_airlock_containers() {
   docker rm -f $(docker ps -q --filter label=app.airlock.managed) 2>/dev/null || true
 }
 
-grab_airlock_window() {
-  local out="$1"
-  local wid
-  wid="$(xdotool search --name 'Airlock' 2>/dev/null | head -1 || true)"
-  if [[ -z "$wid" ]]; then
-    log "FAIL: Airlock window not found for $out"
-    exit 1
-  fi
-  import -window "$wid" "$out"
-  log "Wrote $out ($(identify -format '%wx%h %b' "$out"))"
-}
-
-click_rel() {
-  local x="$1" y="$2"
-  local wid
-  wid="$(xdotool search --name 'Airlock' | head -1)"
-  xdotool windowactivate "$wid" 2>/dev/null || true
-  xdotool mousemove --window "$wid" "$x" "$y"
-  xdotool click 1
-}
-
-wait_session_ready() {
-  local tries="${1:-90}"
-  for _ in $(seq 1 "$tries"); do
-    if grep -q 'session:ready' "$ELECTRON_LOG" 2>/dev/null; then
-      return 0
-    fi
-    sleep 1
-  done
-  return 1
-}
-
 cd "$ROOT"
+mkdir -p "$MEDIA_DIR"
 stop_airlock_containers
 
-log "Ensuring sandbox image..."
 if ! docker image inspect airlock/sandbox:latest >/dev/null 2>&1; then
+  log "Building sandbox image..."
   pnpm sandbox:build
 fi
 
@@ -105,7 +110,7 @@ if [[ "${SKIP_UI_BUILD:-0}" != "1" ]]; then
   pnpm --filter @airlock/core build
   pnpm --filter @airlock/ui build
 else
-  log "SKIP_UI_BUILD=1 — reusing existing UI build"
+  log "SKIP_UI_BUILD=1"
 fi
 
 log "Starting Xvfb :${DISPLAY_NUM} (${GEOM})..."
@@ -114,96 +119,90 @@ XVFB_PID=$!
 export DISPLAY=":${DISPLAY_NUM}"
 sleep 1
 
+rm -f "$PID_FILE"
 : >"$ELECTRON_LOG"
-log "Starting Electron with demo PDF..."
+
+log "Launching Electron (idle) with capturePage diagnostics..."
 (
   cd "$ROOT/packages/ui"
-  NODE_ENV=production ELECTRON_DISABLE_SANDBOX=1 pnpm exec electron --disable-gpu . "$DEMO_PDF"
+  export AIRLOCK_DEMO_CAPTURE=1
+  export AIRLOCK_DEMO_CAPTURE_DIR="$MEDIA_DIR"
+  export NODE_ENV=production
+  exec pnpm exec electron --disable-gpu .
 ) >>"$ELECTRON_LOG" 2>&1 &
 ELECTRON_PID=$!
 
 for _ in $(seq 1 60); do
-  xdotool search --name 'Airlock' >/dev/null 2>&1 && break
-  sleep 1
+  [[ -f "$PID_FILE" ]] && ELECTRON_PID="$(cat "$PID_FILE")" && break
+  sleep 0.5
 done
-
-# Session ignite overlay (before container is ready).
-sleep 3
-grab_airlock_window "$MEDIA_DIR/session-igniting.png"
-
-if ! wait_session_ready 90; then
-  log "FAIL: timed out waiting for session:ready"
-  tail -30 "$ELECTRON_LOG"
+[[ -f "$PID_FILE" ]] || {
+  log "FAIL: Electron main PID file missing"
   exit 1
-fi
+}
+ELECTRON_PID="$(cat "$PID_FILE")"
 
-sleep 12
-grab_airlock_window "$MEDIA_DIR/session-vnc-active.png"
+for _ in $(seq 1 60); do
+  [[ -f "$MEDIA_DIR/session-home-idle.png" ]] && break
+  sleep 0.5
+done
+verify_capture "$MEDIA_DIR/session-home-idle.png" 40000 0.04
 
-# Igniting overlay often appears just before running; grab from log timing if still visible.
-if grep -q 'Orchestrating' /dev/null 2>&1; then :; fi
+log "Opening demo PDF (second instance)..."
+(
+  cd "$ROOT/packages/ui"
+  NODE_ENV=production pnpm exec electron --disable-gpu . "$DEMO_PDF"
+) >>"$ELECTRON_LOG" 2>&1 || true
 
-log "Recording short demo clip for demo.gif..."
-RECORD_RAW="$MEDIA_DIR/demo-raw.mp4"
-ffmpeg -y -f x11grab -video_size 1400x900 -framerate 12 -i "${DISPLAY}.0" -t 18 "$RECORD_RAW" >/dev/null 2>&1 &
-FFMPEG_PID=$!
-sleep 0.5
-
-log "Destroy workspace → Analyze session..."
-click_rel 1280 52
-for _ in $(seq 1 30); do
-  grep -qi 'destroyed' "$ELECTRON_LOG" && break
+for _ in $(seq 1 120); do
+  [[ -f "$MEDIA_DIR/session-vnc-active.png" ]] && break
   sleep 1
 done
-sleep 2
-click_rel 700 640
-sleep 8
-wait "$FFMPEG_PID" 2>/dev/null || true
+verify_capture "$MEDIA_DIR/session-vnc-active.png" 80000 0.12
 
-grab_airlock_window "$MEDIA_DIR/session-analysis-export.png"
+log "Recording GIF frames via capturePage..."
+frame=0
+while [[ "$frame" -lt 16 ]]; do
+  frame=$((frame + 1))
+  out="$FRAMES_DIR/frame-$(printf '%03d' "$frame").png"
+  request_capture "$out"
+  sleep 1
+done
+
+log "Destroy workspace → Analyze..."
+WID="$(xdotool search --name 'Airlock' 2>/dev/null | head -1 || true)"
+[[ -n "$WID" ]] || {
+  log "FAIL: no Airlock window for clicks"
+  exit 1
+}
+xdotool windowactivate "$WID" 2>/dev/null || true
+xdotool mousemove --window "$WID" 1280 52 click 1
+sleep 6
+xdotool mousemove --window "$WID" 700 640 click 1
+sleep 8
+request_capture "$MEDIA_DIR/session-analysis-export.png"
+verify_capture "$MEDIA_DIR/session-analysis-export.png" 40000 0.04
 
 kill "$ELECTRON_PID" 2>/dev/null || true
 ELECTRON_PID=""
 
-log "Building demo.gif (palette, target ≤~5 MB)..."
+log "Building demo.gif..."
 PALETTE="$MEDIA_DIR/demo-palette.png"
-ffmpeg -y -i "$RECORD_RAW" -vf "fps=10,scale=960:-1:flags=lanczos,palettegen" "$PALETTE" >/dev/null 2>&1
-ffmpeg -y -i "$RECORD_RAW" -i "$PALETTE" -lavfi "fps=10,scale=960:-1:flags=lanczos [x]; [x][1:v] paletteuse" \
+ffmpeg -y -framerate 6 -i "$FRAMES_DIR/frame-%03d.png" -vf "scale=960:-1:flags=lanczos,palettegen" "$PALETTE" >/dev/null 2>&1
+ffmpeg -y -framerate 6 -i "$FRAMES_DIR/frame-%03d.png" -i "$PALETTE" -lavfi "scale=960:-1:flags=lanczos [x]; [x][1:v] paletteuse" \
   -loop 0 "$MEDIA_DIR/demo.gif" >/dev/null 2>&1
-rm -f "$RECORD_RAW" "$PALETTE"
+rm -f "$PALETTE"
+verify_capture "$MEDIA_DIR/demo.gif" 30000 0.04
 
-STATS="$(identify -format 'mean=%[fx:mean] stdev=%[fx:standard_deviation]' "$MEDIA_DIR/session-vnc-active.png")"
-log "session-vnc-active.png $STATS"
-MEAN="${STATS#*mean=}"
-MEAN="${MEAN%% *}"
-STDEV="${STATS#*stdev=}"
-awk -v mean="$MEAN" -v stdev="$STDEV" 'BEGIN {
-  if (mean + 0 < 0.02 && stdev + 0 < 0.02) { exit 1 }
-}' || {
-  log "FAIL: session capture looks uniformly black"
-  exit 1
-}
-
-postprocess_gif_stills() {
-  local tmp
-  tmp="$(mktemp -d)"
-  ffmpeg -y -i "$MEDIA_DIR/demo.gif" "$tmp/f-%03d.png" >/dev/null 2>&1
-  cp "$tmp/f-020.png" "$MEDIA_DIR/session-igniting.png"
-  local best
-  best="$(for f in "$tmp"/*.png; do identify -format "%[fx:standard_deviation] $f\n" "$f"; done | sort -rn | head -1 | awk '{print $2}')"
-  cp "$best" "$MEDIA_DIR/session-vnc-active.png"
-  cp "$(ls "$tmp"/*.png | tail -1)" "$MEDIA_DIR/session-analysis-export.png"
-  rm -rf "$tmp"
-  log "Extracted stills from demo.gif"
-}
-
-postprocess_gif_stills
-
-if [[ "${CAPTURE_SANDBOX_VNC:-1}" == "1" ]]; then
-  log "Container framebuffer still (Evince in sandbox, for README)..."
-  AIRLOCK_VNC_FRAME_PNG="$MEDIA_DIR/sandbox-vnc-evince.png" pnpm sandbox:vnc-frame
-fi
+log "Sandbox framebuffer still..."
+AIRLOCK_VNC_FRAME_PNG="$MEDIA_DIR/sandbox-vnc-evince.png" pnpm sandbox:vnc-frame
+verify_capture "$MEDIA_DIR/sandbox-vnc-evince.png" 8000 0.15
 
 stop_airlock_containers
-log "Done. Media in $MEDIA_DIR"
-ls -la "$MEDIA_DIR"
+
+log "Media summary:"
+for f in "$MEDIA_DIR"/*.{png,gif}; do
+  [[ -f "$f" ]] || continue
+  printf '  %s %s\n' "$(basename "$f")" "$(luma_stats "$f")"
+done
+log "Done."

@@ -14,20 +14,20 @@ Design inspired by OpenClaw (Electron shell patterns; no OpenClaw source remains
 
 ## Demo / screenshots
 
-Captured on a Linux VM with **Docker**, **Node 24**, and the **Electron app under headless `Xvfb`** (`scripts/capture-demo.sh`). Stills are real `x11grab` / window grabs and container framebuffer exports — not mocks.
+Captured on a Linux VM with **Docker**, **Node 24**, and the **Electron app under headless `Xvfb`** (`pnpm capture:demo`). Stills use Electron `webContents.capturePage()` (X11 grabs miss iframe/composited content in headless mode). Container still is a real framebuffer export.
 
 | | |
 |---|---|
-| Session ignite (Electron) | ![Session igniting](docs/media/session-igniting.png) |
-| Sealed workspace + KasmVNC (Electron window) | ![Active session](docs/media/session-vnc-active.png) |
-| PDF in sandbox (container root window) | ![Sandbox VNC](docs/media/sandbox-vnc-evince.png) |
-| After destroy → analyze flow | ![Post-session](docs/media/session-analysis-export.png) |
+| Home (drop zone) | ![Home idle](docs/media/session-home-idle.png) |
+| Sealed workspace + KasmVNC (Electron) | ![Active session](docs/media/session-vnc-active.png) |
+| PDF in sandbox (container framebuffer) | ![Sandbox VNC](docs/media/sandbox-vnc-evince.png) |
+| Session analysis / export panel | ![Analysis](docs/media/session-analysis-export.png) |
 
-**Short demo (drop PDF → sealed session → destroy → analyze):**
+**Short demo (idle → PDF session → destroy → analyze):**
 
 ![Airlock headless demo](docs/media/demo.gif)
 
-Regenerate: `pnpm sandbox:build && pnpm --filter @airlock/ui build && bash scripts/capture-demo.sh` (see `docs/local-ci.md` for CI parity).
+Regenerate: `pnpm sandbox:build && pnpm --filter @airlock/ui build && pnpm capture:demo`
 
 ---
 
