@@ -242,6 +242,7 @@ pnpm dev              # HMR dev workflow
 | `pnpm test` | Core unit tests (`validateDrop`, etc.) |
 | `pnpm typecheck` | TypeScript check across packages |
 | `pnpm lint` | ESLint |
+| `pnpm ci:local` | Free local CI when GitHub Actions is unavailable ([docs/local-ci.md](docs/local-ci.md)) |
 
 ---
 

@@ -140,6 +140,22 @@ jobs:
           scripts/sandbox-network-isolation.sh airlock/sandbox:test
           scripts/sandbox-triage-ci.sh airlock/sandbox:test
 
+      - name: Setup Node.js (container hardening regression)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Setup pnpm (container hardening regression)
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9
+          run_install: true
+
+      - name: Container hardening regression (ContainerManager)
+        run: |
+          chmod +x scripts/container-hardening-regression.mjs
+          AIRLOCK_SANDBOX_IMAGE=airlock/sandbox:test pnpm container:hardening
+
           echo "Cleaning up test container..."
           docker stop airlock-test || true
           docker rm airlock-test || true

@@ -38,6 +38,7 @@ export function buildAirlockHostConfig(
     Binds: input.binds,
     Tmpfs: tmpfs,
     AutoRemove: true,
+    Privileged: false,
     ReadonlyRootfs: true,
     Memory: CONTAINER_MEMORY_BYTES,
     MemorySwap: CONTAINER_MEMORY_SWAP_BYTES,
